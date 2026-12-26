@@ -1,6 +1,6 @@
 import app from './app'
 import { config } from './config'
-import { connectDatabase } from './database/connection'
+import { connectDatabase, disconnectDatabase } from './database/connection'
 import { initFirebase } from './modules/notifications/firebase.service'
 import { logger } from './utils/logger'
 
@@ -19,18 +19,17 @@ const bootstrap = async (): Promise<void> => {
   })
 
   // Graceful shutdown
-  const shutdown = async (signal: string): Promise<void> => {
+  const shutdown = (signal: string): void => {
     logger.info(`${signal} received — shutting down gracefully`)
     server.close(async () => {
-      const { disconnectDatabase } = await import('./database/connection')
       await disconnectDatabase()
       logger.info('Server shut down')
       process.exit(0)
     })
   }
 
-  process.on('SIGTERM', () => void shutdown('SIGTERM'))
-  process.on('SIGINT', () => void shutdown('SIGINT'))
+  process.on('SIGTERM', () => shutdown('SIGTERM'))
+  process.on('SIGINT', () => shutdown('SIGINT'))
   process.on('uncaughtException', (err) => {
     logger.error('Uncaught exception:', err)
     process.exit(1)

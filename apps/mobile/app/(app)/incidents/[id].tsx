@@ -10,7 +10,7 @@ import {
   StyleSheet,
   TextInput,
 } from 'react-native'
-import { useLocalSearchParams, router } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import {
   useIncident,

@@ -29,12 +29,13 @@ export const sendPushNotification = async (payload: FcmPayload): Promise<void> =
   }
 
   const tokens = Array.isArray(payload.token) ? payload.token : [payload.token]
-  if (tokens.length === 0) return
+  const [firstToken] = tokens
+  if (!firstToken) return
 
   try {
     if (tokens.length === 1) {
       await admin.messaging(firebaseApp).send({
-        token: tokens[0],
+        token: firstToken,
         notification: { title: payload.title, body: payload.body, imageUrl: payload.imageUrl },
         data: payload.data,
         android: { priority: payload.priority === 'high' ? 'high' : 'normal', collapseKey: payload.collapseKey, ttl: (payload.ttl ?? 86400) * 1000 },

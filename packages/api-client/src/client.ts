@@ -63,7 +63,7 @@ export const createApiClient = (config: ApiClientConfig): AxiosInstance => {
       if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
         if (isRefreshing) {
           // Encola la petición hasta que el refresh termine
-          return new Promise((resolve, reject) => {
+          return new Promise<string>((resolve, reject) => {
             failedQueue.push({ resolve, reject })
           }).then((token) => {
             if (originalRequest.headers) {

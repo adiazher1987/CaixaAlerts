@@ -2,18 +2,26 @@ import * as Notifications from 'expo-notifications'
 import * as Device from 'expo-device'
 import { Platform } from 'react-native'
 import { router } from 'expo-router'
-import messaging from '@react-native-firebase/messaging'
+import {
+  getMessaging,
+  getToken,
+  isDeviceRegisteredForRemoteMessages,
+  onTokenRefresh,
+  registerDeviceForRemoteMessages,
+} from '@react-native-firebase/messaging'
 import { getApiClient } from '@caixalertas/api-client'
 import type { NotificationData } from '@caixalertas/types'
 
 // Configura cómo se muestran las notificaciones cuando la app está en primer plano
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-    }),
+    handleNotification: () =>
+      Promise.resolve({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+      }),
   })
 }
 
@@ -27,12 +35,12 @@ export const registerForPushNotifications = async (): Promise<string | null> => 
   const { status: existingStatus } = await Notifications.getPermissionsAsync()
   let finalStatus = existingStatus
 
-  if (existingStatus !== 'granted') {
+  if (existingStatus !== Notifications.PermissionStatus.GRANTED) {
     const { status } = await Notifications.requestPermissionsAsync()
     finalStatus = status
   }
 
-  if (finalStatus !== 'granted') {
+  if (finalStatus !== Notifications.PermissionStatus.GRANTED) {
     return null
   }
 
@@ -56,11 +64,12 @@ export const registerForPushNotifications = async (): Promise<string | null> => 
 
   // Firebase Admin necesita un token FCM. React Native Firebase lo obtiene tanto
   // de Android como de iOS, después de registrar el dispositivo para mensajes remotos.
-  if (!messaging().isDeviceRegisteredForRemoteMessages) {
-    await messaging().registerDeviceForRemoteMessages()
+  const messaging = getMessaging()
+  if (!isDeviceRegisteredForRemoteMessages(messaging)) {
+    await registerDeviceForRemoteMessages(messaging)
   }
 
-  return messaging().getToken()
+  return getToken(messaging)
 }
 
 // Registra el token en el backend
@@ -94,7 +103,7 @@ export const setupNotificationListeners = () => {
   const responseSub = Notifications.addNotificationResponseReceivedListener(
     handleNotificationResponse,
   )
-  const tokenRefreshUnsubscribe = messaging().onTokenRefresh((token) => {
+  const tokenRefreshUnsubscribe = onTokenRefresh(getMessaging(), (token) => {
     void registerTokenWithBackend(token).catch((error) => {
       console.warn('No se ha podido actualizar el token FCM', error)
     })

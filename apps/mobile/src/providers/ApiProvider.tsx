@@ -9,7 +9,7 @@ interface ApiProviderProps {
 
 // Inicializa el cliente de API con las funciones de acceso a tokens del store
 export const ApiProvider = ({ children }: ApiProviderProps) => {
-  const { accessToken, refreshToken, updateAccessToken, logout } = useAuthStore()
+  const { updateAccessToken, logout } = useAuthStore()
 
   useEffect(() => {
     initApiClient({

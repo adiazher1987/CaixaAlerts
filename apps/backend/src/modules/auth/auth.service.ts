@@ -1,4 +1,4 @@
-import type { LoginDto, LoginResponse, RefreshTokenResponse } from '@caixalertas/types'
+import type { LoginDto, LoginResponse, RefreshTokenResponse, UserPublic } from '@caixalertas/types'
 import { UserModel } from '../users/user.model'
 import { signAccessToken, signRefreshToken, verifyRefreshToken, getAccessTokenTtlSeconds } from '../../utils/jwt'
 import { AppError } from '../../middleware/errorHandler.middleware'
@@ -40,7 +40,7 @@ export class AuthService {
     const refreshToken = signRefreshToken(user.id as string)
 
     return {
-      user: user.toJSON(),
+      user: user.toJSON() as unknown as UserPublic,
       accessToken,
       refreshToken,
       expiresIn: getAccessTokenTtlSeconds(),

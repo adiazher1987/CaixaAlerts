@@ -8,9 +8,9 @@ export class UserController {
 
   list = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      // admin_grupo solo ve usuarios de su grupo
+      // responsable_grupo solo ve usuarios de su grupo
       const groupId =
-        req.user?.role === 'admin_grupo' ? req.user.groupId : (req.query['groupId'] as string | undefined)
+        req.user?.role === 'responsable_grupo' ? req.user.groupId : (req.query['groupId'] as string | undefined)
       const users = await this.service.list(groupId)
       sendSuccess(res, users)
     } catch (err) {

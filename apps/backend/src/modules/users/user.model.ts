@@ -43,7 +43,7 @@ const userSchema = new Schema<IUserDocument>(
       type: String,
       enum: ['superadmin', 'responsable_cliente', 'responsable_grupo', 'responsable_guardia', 'miembro_guardia', 'readonly'],
       required: true,
-      default: 'guardia',
+      default: 'miembro_guardia',
     },
     groupId: { type: Schema.Types.ObjectId, ref: 'Group' },
     fcmTokens: { type: [String], default: [], select: false },
@@ -57,13 +57,13 @@ const userSchema = new Schema<IUserDocument>(
     timestamps: true,
     toJSON: {
       virtuals: true,
-      transform: (_doc, ret) => {
+      transform: (_doc, ret: Record<string, unknown>) => {
         ret['id'] = ret['_id']
         delete ret['_id']
         delete ret['__v']
         delete ret['passwordHash']
         delete ret['fcmTokens']
-        ret['isLocked'] = ret['lockedUntil'] ? new Date(ret['lockedUntil']) > new Date() : false
+        ret['isLocked'] = ret['lockedUntil'] ? new Date(ret['lockedUntil'] as Date) > new Date() : false
         delete ret['loginAttempts']
         delete ret['lockedUntil']
         return ret

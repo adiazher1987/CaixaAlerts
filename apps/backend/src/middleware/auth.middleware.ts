@@ -5,6 +5,7 @@ import { sendUnauthorized, sendForbidden } from '../utils/responses'
 
 // Extiende el tipo Request de Express para incluir el usuario autenticado
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace -- forma oficial de ampliar Express
   namespace Express {
     interface Request {
       user?: JwtPayload

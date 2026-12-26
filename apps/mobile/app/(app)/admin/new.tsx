@@ -33,7 +33,7 @@ export default function NewUserScreen() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const { control, handleSubmit, formState: { errors }, setValue, watch } = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: { role: 'guardia' },
+    defaultValues: { role: 'miembro_guardia' },
   })
   const selectedRole = watch('role')
 

@@ -1,7 +1,7 @@
 import React, { useRef } from 'react'
 import { Tabs, Redirect, router } from 'expo-router'
 import { useTranslation } from 'react-i18next'
-import { View, Text, TouchableOpacity, Platform, StyleSheet } from 'react-native'
+import { Alert, View, Text, TouchableOpacity, Platform, StyleSheet } from 'react-native'
 import { useAuthStore } from '../../src/stores/auth.store'
 import { useUnreadCount } from '../../src/hooks/useNotifications'
 
@@ -32,7 +32,6 @@ export default function AppLayout() {
       if (window.confirm('¿Seguro que quieres cerrar sesión?')) void doLogout()
       return
     }
-    const { Alert } = require('react-native')
     Alert.alert('Cerrar sesión', '¿Seguro que quieres salir?', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Salir', style: 'destructive', onPress: () => void doLogout() },

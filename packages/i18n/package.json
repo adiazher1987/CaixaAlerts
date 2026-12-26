@@ -8,7 +8,8 @@
     "./locales/*": "./locales/*"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src --ext .ts"
   },
   "dependencies": {
     "i18next": "^23.11.0",

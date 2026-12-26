@@ -5,7 +5,7 @@ import {
 } from 'react-native'
 import { router } from 'expo-router'
 import type { NodoEstructura, NodoTipo } from '@caixalertas/types'
-import { useEstructura, useDeleteNodo } from '../../../src/hooks/useEstructura'
+import { useEstructura } from '../../../src/hooks/useEstructura'
 
 const TIPO_COLOR: Record<NodoTipo, string> = {
   cliente: '#003087',
@@ -27,7 +27,6 @@ const TIPO_ICON: Record<NodoTipo, string> = {
 
 export default function EstructuraScreen() {
   const { data: nodos = [], isLoading, refetch, isRefetching } = useEstructura()
-  const deleteNodo = useDeleteNodo()
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
   const toggle = (id: string) => {

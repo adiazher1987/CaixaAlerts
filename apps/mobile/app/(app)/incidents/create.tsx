@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native'
 import { router } from 'expo-router'
-import type { IncidentSeverity, NodoEstructura } from '@caixalertas/types'
+import type { IncidentSeverity } from '@caixalertas/types'
 import { useEstructura } from '../../../src/hooks/useEstructura'
 import { useCreateIncident } from '../../../src/hooks/useIncidents'
 import { useAuthStore } from '../../../src/stores/auth.store'
@@ -54,7 +54,7 @@ export default function CreateIncidentScreen() {
       )
     })
   }, [nodos, user?.id, user?.role])
-  const guardia = guardias.find((nodo) => nodo.id === guardiaId) as NodoEstructura | undefined
+  const guardia = guardias.find((nodo) => nodo.id === guardiaId)
   const applications = guardia?.aplicaciones ?? []
 
   const selectGuardia = (id: string) => {

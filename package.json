@@ -15,7 +15,9 @@
     "typecheck": "turbo run typecheck",
     "clean": "turbo run clean && rm -rf node_modules",
     "android": "expo run:android",
-    "ios": "expo run:ios"
+    "ios": "expo run:ios",
+    "verify": "turbo run typecheck lint test",
+    "verify:bundles": "npm run check:bundle --workspace mobile"
   },
   "devDependencies": {
     "@react-native/js-polyfills": "^0.79.6",
@@ -30,7 +32,13 @@
     "typescript": "^5.4.0"
   },
   "overrides": {
-    "ajv": "^8.17.1"
+    "ajv": "^8.17.1",
+    "eslint": {
+      "ajv": "^6.12.6"
+    },
+    "@eslint/eslintrc": {
+      "ajv": "^6.12.6"
+    }
   },
   "packageManager": "npm@10.9.7",
   "engines": {

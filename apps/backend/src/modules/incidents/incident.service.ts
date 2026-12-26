@@ -94,7 +94,7 @@ export class IncidentService {
     const isCrossGroup = !!dto.targetGroupId
 
     const availableLevels = await this.getEscalationLevels(incident.originGroupId.toString())
-    if (!availableLevels.includes(dto.targetLevel as EscalationLevel)) {
+    if (!availableLevels.includes(dto.targetLevel)) {
       throw new AppError(
         400,
         'BAD_REQUEST',
@@ -119,7 +119,7 @@ export class IncidentService {
       }
     }
 
-    incident.currentEscalationLevel = dto.targetLevel as EscalationLevel
+    incident.currentEscalationLevel = dto.targetLevel
     incident.status = 'escalated'
 
     if (isCrossGroup && dto.targetGroupId) {

@@ -29,7 +29,7 @@ type LoginForm = z.infer<typeof loginSchema>
 export default function LoginScreen() {
   const { t } = useTranslation('auth')
   const { login } = useAuthStore()
-  const { isAvailable, isEnrolled, isEnabled, biometricType, getCredentials, saveCredentials } =
+  const { isAvailable, isEnrolled, isEnabled, biometricType, getCredentials } =
     useBiometrics()
   const [isLoading, setIsLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)

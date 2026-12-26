@@ -1,6 +1,6 @@
 # CaixaAlerts — Documentación Técnica Completa
 
-> Este fichero es la fuente de verdad del proyecto. Se actualiza con cada cambio de requisitos, arquitectura o funcionalidad.
+> **Documento histórico.** Describe funciones que aún no existen. El estado verificado está en [docs/arquitectura.md](docs/arquitectura.md) y el plan en [docs/plan.md](docs/plan.md).
 >
 > **Última actualización:** 2026-04-16
 

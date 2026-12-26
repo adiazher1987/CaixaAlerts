@@ -38,7 +38,7 @@ export default function EditUserScreen() {
 
   const { control, handleSubmit, formState: { errors }, setValue, watch, reset } = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: { role: 'guardia', isActive: true },
+    defaultValues: { role: 'miembro_guardia', isActive: true },
   })
   const selectedRole = watch('role')
 

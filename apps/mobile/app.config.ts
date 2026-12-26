@@ -2,8 +2,7 @@ import type { ExpoConfig, ConfigContext } from 'expo/config'
 
 const APP_ENV = process.env['APP_ENV'] ?? 'development'
 
-const envConfig =
-  {
+const ENV_CONFIGS = {
     development: {
       name: 'CaixAlertas (Dev)',
       bundleId: 'com.nttdata.caixalertas.dev',
@@ -22,7 +21,10 @@ const envConfig =
       apiUrl: 'https://api.caixalertas.internal/api/v1',
       icon: './assets/icon.png',
     },
-  }[APP_ENV] ?? envConfig['development']
+}
+
+const envConfig =
+  ENV_CONFIGS[APP_ENV as keyof typeof ENV_CONFIGS] ?? ENV_CONFIGS.development
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,

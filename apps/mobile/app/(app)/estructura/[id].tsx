@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import {
-  View, Text, TextInput, TouchableOpacity,
+  Alert, Platform, View, Text, TextInput, TouchableOpacity,
   ScrollView, ActivityIndicator, StyleSheet,
 } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
@@ -60,7 +60,7 @@ export default function NodoDetailScreen() {
     setErrorMsg(null)
     try {
       await updateNodo.mutateAsync({
-        id: id!,
+        id,
         dto: { nombre: nombre.trim(), descripcion, aplicaciones, contactosAlerta, responsables, miembros },
       })
       router.back()
@@ -70,15 +70,14 @@ export default function NodoDetailScreen() {
   }
 
   const onDelete = () => {
-    if (typeof window !== 'undefined') {
+    if (Platform.OS === 'web') {
       if (!window.confirm(`¿Eliminar "${nodo?.nombre}"? Esta acción no se puede deshacer.`)) return
-      deleteNodo.mutate(id!, { onSuccess: () => router.back() })
+      deleteNodo.mutate(id, { onSuccess: () => router.back() })
       return
     }
-    const { Alert } = require('react-native')
     Alert.alert('Eliminar nodo', `¿Eliminar "${nodo?.nombre}"?`, [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Eliminar', style: 'destructive', onPress: () => deleteNodo.mutate(id!, { onSuccess: () => router.back() }) },
+      { text: 'Eliminar', style: 'destructive', onPress: () => deleteNodo.mutate(id, { onSuccess: () => router.back() }) },
     ])
   }
 
