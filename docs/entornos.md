@@ -60,4 +60,4 @@ Se entregan al compilar con `GOOGLE_SERVICES_JSON` y `GOOGLE_SERVICE_INFO_PLIST`
 
 ## Secretos
 Viven en el gestor de secretos de la plataforma, en GitHub Actions o en EAS, uno distinto por entorno.
-`npm run check:secrets` y el CI buscan claves conocidas en el repo. Si se filtra una, se rota: borrarla de git no basta.
+`npm run check:secrets` busca claves conocidas en el repo. Si se filtra una, se rota: borrarla de git no basta.

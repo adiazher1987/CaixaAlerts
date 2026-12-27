@@ -5,7 +5,7 @@ Cada fase termina con `npm run verify` y `npm run verify:bundles` en verde.
 ## 0. Base para desarrollar con agentes
 - [x] Tipos, lint y primeros tests funcionando
 - [x] Contexto y límites comunes para Claude y Codex
-- [x] Las mismas comprobaciones en GitHub Actions (falta verlas pasar tras el primer push)
+- [ ] Las mismas comprobaciones en GitHub Actions: el fichero se quitó porque el acceso de SourceTree no tiene permiso `workflow`
 - [x] Últimas versiones compatibles, sin vulnerabilidades conocidas en producción
 - [x] TST, PRE y PRO por variables de compilación; selector solo en la app de desarrollo
 - [x] Sacar de git los `.env.*`
