@@ -1,102 +1,102 @@
 {
   "list": {
-    "title": "Incidencias",
     "empty": "No hay incidencias",
-    "emptyFiltered": "No hay incidencias con los filtros aplicados",
+    "mine": "Mías",
     "active": "Activas",
     "all": "Todas"
   },
   "detail": {
-    "title": "Detalle de incidencia",
-    "application": "Aplicación afectada",
+    "title": "Incidencia",
+    "back": "Volver a incidencias",
+    "description": "Descripción",
     "caller": "Llamante",
-    "callerPhone": "Teléfono",
-    "originGroup": "Grupo origen",
-    "involvedGroups": "Grupos involucrados",
-    "escalationLevel": "Nivel de escalado",
-    "slaDeadline": "Límite SLA",
-    "slaBreached": "SLA incumplido",
-    "timeline": "Línea de tiempo",
+    "guardia": "Guardia actual",
+    "origin": "Recibida por {{name}}",
+    "assigned": "La atiende {{name}}",
+    "unassigned": "Pendiente de que alguien la atienda",
+    "sla": "Límite: {{date}}",
+    "slaBreached": "Plazo superado",
+    "ladder": "Niveles de escalado",
+    "timeline": "Historial",
+    "actions": "Acciones",
     "resolution": "Resolución"
   },
-  "create": {
-    "title": "Nueva incidencia",
-    "fields": {
-      "title": "Título",
-      "titlePlaceholder": "Describe brevemente el problema",
-      "description": "Descripción",
-      "descriptionPlaceholder": "Detalla el problema, síntomas y contexto",
-      "application": "Aplicación o sistema",
-      "applicationPlaceholder": "Ej: Portal web, Core bancario...",
-      "severity": "Severidad",
-      "callerName": "Nombre del llamante",
-      "callerPhone": "Teléfono del llamante",
-      "group": "Grupo receptor"
-    },
-    "submit": "Crear incidencia",
-    "success": "Incidencia creada correctamente"
+  "ladder": {
+    "level": "Nivel {{level}}",
+    "current": "Nivel actual",
+    "reached": "Avisado",
+    "noPeople": "Sin personas activas",
+    "miembros": "Guardia",
+    "responsables": "Responsables de guardia",
+    "contactosAlerta": "Contactos"
   },
   "actions": {
-    "acknowledge": "Confirmar recepción (ACK)",
-    "acknowledgeShort": "ACK",
-    "takeOwnership": "Tomar ownership",
+    "take": "Atender",
+    "relieve": "Relevar",
     "escalate": "Escalar",
-    "escalateToGroup": "Escalar a otro grupo",
+    "transfer": "Traspasar a otra guardia",
+    "change_severity": "Cambiar prioridad",
     "resolve": "Resolver",
-    "close": "Cerrar",
-    "addComment": "Añadir comentario"
+    "reopen": "Reabrir",
+    "close": "Cerrar"
   },
-  "escalation": {
-    "title": "Escalar incidencia",
-    "level": "Nivel de escalado",
-    "targetGroup": "Grupo destino",
-    "reason": "Motivo del escalado",
-    "reasonPlaceholder": "Explica por qué es necesario escalar",
-    "levels": {
-      "1": "Guardia activa",
-      "2": "Responsable de guardia",
-      "3": "Responsable de grupo",
-      "4": "Responsable de cliente",
-      "5": "Responsable de cuenta",
-      "6": "CEO / Dirección"
-    },
-    "confirm": "Confirmar escalado",
-    "success": "Incidencia escalada correctamente"
+  "forms": {
+    "escalate": "Se avisará al nivel {{level}} ({{name}}): {{people}}.",
+    "transfer": "La otra guardia recibirá el aviso y empezará en su primer nivel. Todo el historial se conserva.",
+    "closeConfirm": "Una incidencia cerrada no se puede modificar. ¿Cerrarla?",
+    "reason": "Motivo",
+    "reasonPlaceholder": "Qué has visto y qué necesitas",
+    "guardia": "Guardia de destino",
+    "noGuardias": "No hay otra guardia con personas asignadas",
+    "severity": "Nueva prioridad",
+    "summary": "Solución aplicada",
+    "summaryPlaceholder": "Cómo se ha resuelto",
+    "rootCause": "Causa (opcional)",
+    "preventiveActions": "Cómo evitar que se repita (opcional)",
+    "minLength": "Escribe al menos {{count}} caracteres",
+    "chooseGuardia": "Elige la guardia de destino",
+    "chooseSeverity": "Elige una prioridad distinta"
   },
-  "resolve": {
-    "title": "Resolver incidencia",
-    "summary": "Resumen de la solución",
-    "summaryPlaceholder": "Describe cómo se resolvió el problema",
-    "rootCause": "Causa raíz",
-    "rootCausePlaceholder": "Identifica la causa raíz del problema",
-    "preventiveActions": "Acciones preventivas",
-    "preventiveActionsPlaceholder": "¿Qué se puede hacer para evitar que vuelva a ocurrir?",
-    "submit": "Marcar como resuelta",
-    "success": "Incidencia resuelta correctamente"
+  "notes": {
+    "title": "Añadir al historial",
+    "placeholder": "Qué has comprobado, hecho o descubierto",
+    "submit": "Añadir",
+    "comment": "Comentario",
+    "hypothesis": "Hipótesis",
+    "action": "Acción",
+    "finding": "Información"
+  },
+  "timeline": {
+    "created": "{{user}} creó la incidencia en {{toGuardia}}",
+    "taken": "{{user}} la está atendiendo",
+    "escalated": "{{user}} escaló del nivel {{fromLevel}} al {{toLevel}} ({{levelName}})",
+    "transferred": "{{user}} la traspasó de {{fromGuardia}} a {{toGuardia}}",
+    "severity_changed": "{{user}} cambió la prioridad de {{fromSeverity}} a {{toSeverity}}",
+    "comment": "{{user}}",
+    "resolved": "{{user}} la resolvió",
+    "reopened": "{{user}} la reabrió",
+    "closed": "{{user}} la cerró",
+    "other": "{{user}}",
+    "notified": "Avisados: {{names}}",
+    "skipped": "Niveles sin personas: {{levels}}",
+    "rootCause": "Causa: {{text}}",
+    "preventiveActions": "Prevención: {{text}}"
   },
   "status": {
-    "open": "Abierta",
-    "acknowledged": "Confirmada",
-    "in_progress": "En progreso",
+    "open": "Pendiente",
+    "acknowledged": "Pendiente",
+    "in_progress": "En curso",
     "escalated": "Escalada",
     "resolved": "Resuelta",
     "closed": "Cerrada"
   },
-  "timeline": {
-    "created": "Incidencia creada por {{user}}",
-    "acknowledged": "{{user}} confirmó recepción",
-    "escalated": "{{user}} escaló al nivel {{level}}: {{reason}}",
-    "cross_group": "{{user}} derivó al grupo {{group}}: {{reason}}",
-    "resolved": "{{user}} marcó como resuelta",
-    "closed": "Incidencia cerrada",
-    "auto_escalated": "Escalado automático al nivel {{level}} (timeout {{minutes}} min)",
-    "comment": "{{user}}: {{message}}"
+  "severity": {
+    "P1": "P1 · Crítica",
+    "P2": "P2 · Alta",
+    "P3": "P3 · Media",
+    "P4": "P4 · Baja"
   },
-  "notifications": {
-    "newIncident": "Nueva incidencia {{severity}}",
-    "ackRequired": "Requiere confirmación",
-    "escalated": "Incidencia escalada al nivel {{level}}",
-    "slaWarning": "⚠️ SLA al {{percent}}% en incidencia {{severity}}",
-    "slaBreached": "🚨 SLA incumplido - {{title}}"
+  "create": {
+    "title": "Nueva incidencia"
   }
 }

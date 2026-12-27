@@ -1,220 +1,111 @@
-import mongoose from 'mongoose'
-import type {
-  CreateIncidentDto,
-  AcknowledgeIncidentDto,
-  EscalateIncidentDto,
-  ResolveIncidentDto,
-  AddCommentDto,
-  IncidentFilters,
-  PaginatedResult,
-  EscalationLevel,
-  UserRole,
+import { Types, type UpdateQuery } from 'mongoose'
+import {
+  ACTIVE_STATUSES,
+  type AddCommentDto,
+  type ChangeSeverityDto,
+  type CreateIncidentDto,
+  type EscalationStepWithPeople,
+  type IncidentAction,
+  type IncidentDetail,
+  type IncidentFilters,
+  type NotificationType,
+  type PaginatedResult,
+  type ReasonDto,
+  type ResolveIncidentDto,
+  type TimelineEventType,
+  type TimelineMetadata,
+  type TransferIncidentDto,
+  type VersionedDto,
 } from '@caixalertas/types'
-import { IncidentModel, type IIncidentDocument } from './incident.model'
-import type { NotificationService } from '../notifications/notification.service'
+import type { AuthUser } from '../../middleware/auth.middleware'
 import { AppError } from '../../middleware/errorHandler.middleware'
+import { logger } from '../../utils/logger'
 import { NodoModel } from '../estructura/estructura.model'
+import type { NotificationService } from '../notifications/notification.service'
+import { buildChain, entryStep, nextStep, withPeople } from './incident.escalation'
+import {
+  IncidentModel,
+  slaDeadlineFor,
+  type IIncident,
+  type IPendingNotice,
+  type IncidentDocument,
+  type ITimelineEvent,
+} from './incident.model'
+import { allowedActions } from './incident.policy'
+
+type People = { id: string; name: string }[]
+
+interface Change {
+  event: TimelineEventType
+  message?: string
+  metadata?: TimelineMetadata
+  set: UpdateQuery<IIncident>['$set']
+  unset?: ('assignedToId' | 'assignedToName' | 'resolvedAt' | 'resolutionSummary')[]
+  /** Guardia que se suma al recorrido. */
+  guardiaId?: Types.ObjectId
+  notice?: NoticeDraft
+}
+
+interface NoticeDraft {
+  type: NotificationType
+  title: string
+  people: People
+}
+
+const conflict = () =>
+  new AppError(409, 'CONFLICT', 'La incidencia ha cambiado. Revisa su estado y vuelve a intentarlo')
+const noPeople = () =>
+  new AppError(409, 'CONFLICT', 'La guardia no tiene ninguna persona activa a la que avisar')
+
+const RELEASED: Change['unset'] = ['assignedToId', 'assignedToName']
+
+const eventFrom = (
+  actor: AuthUser,
+  type: TimelineEventType,
+  message = '',
+  metadata?: TimelineMetadata,
+): ITimelineEvent => ({
+  _id: new Types.ObjectId(),
+  type,
+  userId: new Types.ObjectId(actor.id),
+  userName: actor.name,
+  message,
+  ...(metadata ? { metadata } : {}),
+  createdAt: new Date(),
+})
+
+const namesOf = (people: People): string[] => people.map(({ name }) => name)
+
+const noticeFrom = (
+  incident: Pick<IIncident, 'title' | 'severity' | 'currentEscalationLevel'> & {
+    _id: Types.ObjectId
+  },
+  detail: string,
+  { type, title, people }: NoticeDraft,
+): IPendingNotice => ({
+  _id: new Types.ObjectId(),
+  userIds: [...new Set(people.map(({ id }) => id))].map((id) => new Types.ObjectId(id)),
+  type,
+  title,
+  body: detail ? `${incident.title}\n${detail}` : incident.title,
+  data: {
+    incidentId: incident._id.toString(),
+    severity: incident.severity,
+    escalationLevel: incident.currentEscalationLevel,
+  },
+})
 
 export class IncidentService {
-  constructor(private readonly notificationService: NotificationService) {}
+  constructor(private readonly notifications: NotificationService) {}
 
-  async create(
-    dto: CreateIncidentDto,
-    createdById: string,
-    createdByName: string,
-    createdByRole: UserRole,
-    createdByGroupId?: string,
-  ): Promise<IIncidentDocument> {
-    await this.ensureCanCreateForGuardia(
-      dto.originGroupId,
-      createdById,
-      createdByRole,
-      createdByGroupId,
-    )
-
-    const incident = await IncidentModel.create({
-      ...dto,
-      originGroupId: new mongoose.Types.ObjectId(dto.originGroupId),
-      involvedGroupIds: [new mongoose.Types.ObjectId(dto.originGroupId)],
-      createdById: new mongoose.Types.ObjectId(createdById),
-      timeline: [
-        {
-          type: 'created',
-          userId: new mongoose.Types.ObjectId(createdById),
-          userName: createdByName,
-          message: `Incidencia creada por ${createdByName}`,
-        },
-      ],
-    })
-
-    // Notifica a la guardia activa del grupo origen
-    await this.notificationService.notifyActiveGuardia(
-      dto.originGroupId,
-      'incident_created',
-      `Nueva incidencia ${dto.severity}`,
-      dto.title,
-      { incidentId: incident._id.toString(), severity: dto.severity },
-    )
-
-    return incident
-  }
-
-  async acknowledge(
-    dto: AcknowledgeIncidentDto,
-    userId: string,
-    userName: string,
-  ): Promise<IIncidentDocument> {
-    const incident = await this.findActiveOrThrow(dto.incidentId)
-
-    if (incident.status !== 'open') {
-      throw new AppError(409, 'CONFLICT', 'Incident is already acknowledged')
-    }
-
-    incident.status = 'acknowledged'
-    incident.acknowledgedById = new mongoose.Types.ObjectId(userId)
-    incident.acknowledgedAt = new Date()
-    incident.timeline.push({
-      _id: new mongoose.Types.ObjectId(),
-      type: 'acknowledged',
-      userId: new mongoose.Types.ObjectId(userId),
-      userName,
-      message: dto.message ?? `${userName} confirmó la recepción`,
-      createdAt: new Date(),
-    })
-
-    return incident.save()
-  }
-
-  async escalate(
-    dto: EscalateIncidentDto,
-    userId: string,
-    userName: string,
-  ): Promise<IIncidentDocument> {
-    const incident = await this.findActiveOrThrow(dto.incidentId)
-    const isCrossGroup = !!dto.targetGroupId
-
-    const availableLevels = await this.getEscalationLevels(incident.originGroupId.toString())
-    if (!availableLevels.includes(dto.targetLevel)) {
-      throw new AppError(
-        400,
-        'BAD_REQUEST',
-        'El nivel indicado no existe en la jerarquía de esta guardia',
-      )
-    }
-    if (dto.targetLevel <= incident.currentEscalationLevel) {
-      throw new AppError(409, 'CONFLICT', 'La incidencia ya está en ese nivel o en uno superior')
-    }
-
-    if (dto.targetGroupId) {
-      const targetGuardia = await NodoModel.exists({ _id: dto.targetGroupId, tipo: 'guardia' })
-      if (!targetGuardia) {
-        throw new AppError(404, 'NOT_FOUND', 'Guardia de destino no encontrada')
-      }
-      if (dto.targetGroupId === incident.originGroupId.toString()) {
-        throw new AppError(
-          400,
-          'BAD_REQUEST',
-          'La guardia de destino debe ser distinta de la guardia de origen',
-        )
-      }
-    }
-
-    incident.currentEscalationLevel = dto.targetLevel
-    incident.status = 'escalated'
-
-    if (isCrossGroup && dto.targetGroupId) {
-      const targetGroupObjectId = new mongoose.Types.ObjectId(dto.targetGroupId)
-      if (!incident.involvedGroupIds.some((id) => id.equals(targetGroupObjectId))) {
-        incident.involvedGroupIds.push(targetGroupObjectId)
-      }
-    }
-
-    incident.timeline.push({
-      _id: new mongoose.Types.ObjectId(),
-      type: isCrossGroup ? 'cross_group' : 'escalated',
-      userId: new mongoose.Types.ObjectId(userId),
-      userName,
-      message: `${userName} escaló al nivel ${dto.targetLevel}: ${dto.reason}`,
-      metadata: {
-        targetLevel: dto.targetLevel,
-        reason: dto.reason,
-        targetGroupId: dto.targetGroupId,
-      },
-      createdAt: new Date(),
-    })
-
-    await incident.save()
-
-    // Notifica al siguiente nivel
-    if (isCrossGroup && dto.targetGroupId) {
-      await this.notificationService.notifyActiveGuardia(
-        dto.targetGroupId,
-        'incident_cross_group',
-        `Incidencia derivada de ${incident.originGroupId.toString()}`,
-        incident.title,
-        {
-          incidentId: incident._id.toString(),
-          severity: incident.severity,
-          escalationLevel: dto.targetLevel,
-        },
-      )
-    }
-
-    return incident
-  }
-
-  async resolve(
-    dto: ResolveIncidentDto,
-    userId: string,
-    userName: string,
-  ): Promise<IIncidentDocument> {
-    const incident = await this.findActiveOrThrow(dto.incidentId)
-
-    incident.status = 'resolved'
-    incident.resolvedById = new mongoose.Types.ObjectId(userId)
-    incident.resolvedAt = new Date()
-    incident.resolutionSummary = dto.resolutionSummary
-    incident.rootCause = dto.rootCause
-    incident.preventiveActions = dto.preventiveActions
-
-    incident.timeline.push({
-      _id: new mongoose.Types.ObjectId(),
-      type: 'resolved',
-      userId: new mongoose.Types.ObjectId(userId),
-      userName,
-      message: `${userName} resolvió la incidencia: ${dto.resolutionSummary}`,
-      createdAt: new Date(),
-    })
-
-    return incident.save()
-  }
-
-  async addComment(
-    dto: AddCommentDto,
-    userId: string,
-    userName: string,
-  ): Promise<IIncidentDocument> {
-    const incident = await this.findActiveOrThrow(dto.incidentId)
-
-    incident.timeline.push({
-      _id: new mongoose.Types.ObjectId(),
-      type: 'comment',
-      userId: new mongoose.Types.ObjectId(userId),
-      userName,
-      message: dto.message,
-      createdAt: new Date(),
-    })
-
-    return incident.save()
-  }
-
-  async list(filters: IncidentFilters): Promise<PaginatedResult<IIncidentDocument>> {
+  async list(actor: AuthUser, filters: IncidentFilters): Promise<PaginatedResult<object>> {
     const { page = 1, limit = 20, status, severity, groupId, slaBreached, search } = filters
-    const conditions: Record<string, unknown>[] = []
+    const conditions: Record<string, unknown>[] = [{ isActive: true }]
 
     if (status) conditions.push({ status: { $in: [status].flat() } })
     if (severity) conditions.push({ severity: { $in: [severity].flat() } })
-    if (groupId) conditions.push({ $or: [{ originGroupId: groupId }, { involvedGroupIds: groupId }] })
+    if (groupId) conditions.push({ involvedGroupIds: groupId })
+    if (filters.mine) conditions.push({ participantIds: actor.id })
     if (slaBreached !== undefined) conditions.push({ slaBreached })
     if (filters.dateFrom) conditions.push({ createdAt: { $gte: new Date(filters.dateFrom) } })
     if (filters.dateTo) conditions.push({ createdAt: { $lte: new Date(filters.dateTo) } })
@@ -223,17 +114,25 @@ export class IncidentService {
       const text = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }
       conditions.push({ $or: [{ title: text }, { description: text }, { application: text }] })
     }
-    const query = conditions.length > 0 ? { $and: conditions } : {}
+    const query = { $and: conditions }
 
-    const skip = (page - 1) * limit
-    const [data, total] = await Promise.all([
-      IncidentModel.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    const [incidents, total] = await Promise.all([
+      IncidentModel.find(query)
+        .select('-timeline -participantIds -isActive -pendingNotices')
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
       IncidentModel.countDocuments(query),
     ])
-
     const totalPages = Math.ceil(total / limit)
     return {
-      data,
+      data: incidents.map(({ _id, __v, ...incident }) => ({
+        ...incident,
+        id: _id.toString(),
+        // Las incidencias antiguas no la tienen guardada
+        escalationChain: incident.escalationChain ?? [],
+      })),
       total,
       page,
       limit,
@@ -243,76 +142,371 @@ export class IncidentService {
     }
   }
 
-  async getById(id: string): Promise<IIncidentDocument> {
-    return this.findActiveOrThrow(id)
+  async getById(actor: AuthUser, id: string): Promise<IncidentDetail> {
+    const incident = await this.findOrThrow(id)
+    return this.toDetail(actor, incident, await withPeople(incident.escalationChain))
   }
 
-  // Método interno: comprueba SLAs y auto-escala — llamado por el job scheduler
-  async checkSlaBreaches(): Promise<void> {
-    const now = new Date()
+  async create(actor: AuthUser, dto: CreateIncidentDto): Promise<IncidentDetail> {
+    await this.assertCanCreate(actor, dto.originGroupId)
+    const chain = await buildChain(dto.originGroupId)
+    const steps = await withPeople(chain)
+    const first = entryStep(steps)
+    if (!first) throw noPeople()
+
+    const guardiaId = new Types.ObjectId(dto.originGroupId)
+    const _id = new Types.ObjectId()
+    const notice = noticeFrom(
+      { ...dto, _id, currentEscalationLevel: first.level },
+      dto.description,
+      {
+        type: 'incident_created',
+        title: `${dto.severity} · Nueva incidencia`,
+        people: first.people,
+      },
+    )
+    const incident = await IncidentModel.create({
+      _id,
+      ...dto,
+      pendingNotices: [notice],
+      guardiaId,
+      involvedGroupIds: [guardiaId],
+      escalationChain: chain,
+      currentEscalationLevel: first.level,
+      participantIds: [actor.id, ...first.people.map(({ id }) => id)],
+      createdById: actor.id,
+      slaDeadline: slaDeadlineFor(dto.severity, new Date()),
+      timeline: [
+        eventFrom(actor, 'created', '', {
+          toGuardia: first.name,
+          toLevel: first.level,
+          notified: namesOf(first.people),
+        }),
+      ],
+    })
+    await this.dispatch(incident._id, [notice])
+    return this.toDetail(actor, incident, steps)
+  }
+
+  /** Quien la atiende queda como responsable visible para todos. */
+  async take(actor: AuthUser, id: string, dto: VersionedDto): Promise<IncidentDetail> {
+    const { incident } = await this.authorize(actor, id, 'take', dto.version)
+    return this.apply(actor, incident, {
+      event: 'taken',
+      metadata: { toLevel: incident.currentEscalationLevel },
+      set: {
+        status: 'in_progress',
+        assignedToId: new Types.ObjectId(actor.id),
+        assignedToName: actor.name,
+      },
+    })
+  }
+
+  /** Sube al siguiente nivel de la guardia actual. */
+  async escalate(actor: AuthUser, id: string, dto: ReasonDto): Promise<IncidentDetail> {
+    const { incident, steps } = await this.authorize(actor, id, 'escalate', dto.version)
+    const from = incident.currentEscalationLevel
+    const target = nextStep(steps, from)
+    if (!target) throw conflict()
+
+    const skippedLevels = steps
+      .filter(({ level }) => level > from && level < target.level)
+      .map(({ level }) => level)
+    return this.apply(actor, incident, {
+      event: 'escalated',
+      message: dto.reason,
+      metadata: {
+        fromLevel: from,
+        toLevel: target.level,
+        levelName: target.name,
+        notified: namesOf(target.people),
+        ...(skippedLevels.length > 0 ? { skippedLevels } : {}),
+      },
+      set: { status: 'escalated', currentEscalationLevel: target.level },
+      unset: RELEASED,
+      notice: {
+        type: 'incident_escalated',
+        title: `${incident.severity} · Escalada a nivel ${target.level}`,
+        people: target.people,
+      },
+    })
+  }
+
+  /** Pasa a otra guardia, de cualquier árbol, y empieza allí desde su primer nivel. */
+  async transfer(actor: AuthUser, id: string, dto: TransferIncidentDto): Promise<IncidentDetail> {
+    const { incident } = await this.authorize(actor, id, 'transfer', dto.version)
+    if (incident.guardiaId.toString() === dto.guardiaId) {
+      throw new AppError(400, 'BAD_REQUEST', 'La incidencia ya está en esa guardia')
+    }
+    const chain = await buildChain(dto.guardiaId)
+    const first = entryStep(await withPeople(chain))
+    if (!first) throw noPeople()
+
+    const guardiaId = new Types.ObjectId(dto.guardiaId)
+    return this.apply(actor, incident, {
+      event: 'transferred',
+      message: dto.reason,
+      metadata: {
+        fromLevel: incident.currentEscalationLevel,
+        toLevel: first.level,
+        toGuardia: first.name,
+        notified: namesOf(first.people),
+        ...(incident.escalationChain[0] ? { fromGuardia: incident.escalationChain[0].name } : {}),
+      },
+      set: {
+        status: 'open',
+        guardiaId,
+        escalationChain: chain,
+        currentEscalationLevel: first.level,
+      },
+      unset: RELEASED,
+      guardiaId,
+      notice: {
+        type: 'incident_transferred',
+        title: `${incident.severity} · Traspasada a ${first.name}`,
+        people: first.people,
+      },
+    })
+  }
+
+  async changeSeverity(
+    actor: AuthUser,
+    id: string,
+    dto: ChangeSeverityDto,
+  ): Promise<IncidentDetail> {
+    const { incident } = await this.authorize(actor, id, 'change_severity', dto.version)
+    if (incident.severity === dto.severity) {
+      throw new AppError(400, 'BAD_REQUEST', 'La incidencia ya tiene esa prioridad')
+    }
+    const slaDeadline = slaDeadlineFor(dto.severity, incident.createdAt)
+    return this.apply(actor, incident, {
+      event: 'severity_changed',
+      message: dto.reason,
+      metadata: { fromSeverity: incident.severity, toSeverity: dto.severity },
+      set: { severity: dto.severity, slaDeadline, slaBreached: slaDeadline < new Date() },
+    })
+  }
+
+  async resolve(actor: AuthUser, id: string, dto: ResolveIncidentDto): Promise<IncidentDetail> {
+    const { incident, steps } = await this.authorize(actor, id, 'resolve', dto.version)
+    const { rootCause, preventiveActions } = dto
+    return this.apply(actor, incident, {
+      event: 'resolved',
+      message: dto.resolutionSummary,
+      metadata: {
+        ...(rootCause ? { rootCause } : {}),
+        ...(preventiveActions ? { preventiveActions } : {}),
+      },
+      set: {
+        status: 'resolved',
+        resolvedAt: new Date(),
+        resolutionSummary: dto.resolutionSummary,
+      },
+      notice: {
+        type: 'incident_resolved',
+        title: `${incident.severity} · Resuelta`,
+        people: this.reachedPeople(incident, steps).filter((person) => person.id !== actor.id),
+      },
+    })
+  }
+
+  async reopen(actor: AuthUser, id: string, dto: ReasonDto): Promise<IncidentDetail> {
+    const { incident, steps } = await this.authorize(actor, id, 'reopen', dto.version)
+    const people = steps
+      .filter(({ level }) => level === incident.currentEscalationLevel)
+      .flatMap((step) => step.people)
+    return this.apply(actor, incident, {
+      event: 'reopened',
+      message: dto.reason,
+      metadata: { toLevel: incident.currentEscalationLevel, notified: namesOf(people) },
+      set: { status: 'open' },
+      unset: ['assignedToId', 'assignedToName', 'resolvedAt', 'resolutionSummary'],
+      notice: {
+        type: 'incident_reopened',
+        title: `${incident.severity} · Reabierta`,
+        people,
+      },
+    })
+  }
+
+  async close(actor: AuthUser, id: string, dto: VersionedDto): Promise<IncidentDetail> {
+    const { incident } = await this.authorize(actor, id, 'close', dto.version)
+    return this.apply(actor, incident, {
+      event: 'closed',
+      set: { status: 'closed', closedAt: new Date() },
+    })
+  }
+
+  /** Las notas no cambian la versión: anotar no invalida la decisión que otro está tomando. */
+  async addComment(actor: AuthUser, id: string, dto: AddCommentDto): Promise<IncidentDetail> {
+    await this.authorize(actor, id, 'comment')
+    const event = eventFrom(actor, 'comment', dto.message, { category: dto.category })
+    const updated = await IncidentModel.findOneAndUpdate(
+      { _id: id, status: { $ne: 'closed' } },
+      { $push: { timeline: event }, $addToSet: { participantIds: actor.id } },
+      { returnDocument: 'after' },
+    )
+    if (!updated) throw conflict()
+    return this.toDetail(actor, updated, await withPeople(updated.escalationChain))
+  }
+
+  /** Marca las que han superado su plazo. No escala: eso lo decide una persona. */
+  async markSlaBreaches(): Promise<void> {
     await IncidentModel.updateMany(
-      { slaDeadline: { $lt: now }, slaBreached: false, status: { $nin: ['resolved', 'closed'] } },
+      {
+        slaBreached: false,
+        slaDeadline: { $lt: new Date() },
+        status: { $in: ACTIVE_STATUSES },
+      },
       { $set: { slaBreached: true } },
     )
   }
 
-  private async findActiveOrThrow(id: string): Promise<IIncidentDocument> {
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      throw new AppError(400, 'BAD_REQUEST', 'Invalid incident ID')
+  async dispatchPendingNotices(): Promise<void> {
+    const incidents = await IncidentModel.find({ 'pendingNotices._id': { $exists: true } })
+      .select('pendingNotices')
+      .limit(100)
+      .lean()
+    for (const { _id, pendingNotices } of incidents) await this.dispatch(_id, pendingNotices)
+  }
+
+  private async authorize(
+    actor: AuthUser,
+    id: string,
+    action: IncidentAction,
+    version?: number,
+  ): Promise<{ incident: IncidentDocument; steps: EscalationStepWithPeople[] }> {
+    const incident = await this.findOrThrow(id)
+    // Antes que el permiso: quien llega tarde debe saber que la incidencia ha cambiado
+    if (version !== undefined && version !== incident.version) throw conflict()
+    const steps = await withPeople(incident.escalationChain)
+    if (!allowedActions(incident, steps, actor).includes(action)) {
+      throw new AppError(403, 'FORBIDDEN', 'No puedes hacer esta acción en el estado actual')
     }
+    return { incident, steps }
+  }
+
+  /** Guarda cambio e historial en una sola operación, solo si nadie se ha adelantado. */
+  private async apply(
+    actor: AuthUser,
+    incident: IncidentDocument,
+    change: Change,
+  ): Promise<IncidentDetail> {
+    const people = change.notice?.people ?? []
+    const notice =
+      change.notice && people.length > 0
+        ? noticeFrom(
+            {
+              _id: incident._id,
+              title: incident.title,
+              severity: incident.severity,
+              currentEscalationLevel: change.metadata?.toLevel ?? incident.currentEscalationLevel,
+            },
+            change.message ?? '',
+            change.notice,
+          )
+        : null
+    const updated = await IncidentModel.findOneAndUpdate(
+      // `null` cubre las incidencias antiguas, sin versión
+      { _id: incident._id, version: incident.version || { $in: [0, null] } },
+      {
+        $set: { ...this.legacyDefaults(incident), ...change.set, version: incident.version + 1 },
+        ...(change.unset
+          ? { $unset: Object.fromEntries(change.unset.map((field) => [field, 1])) }
+          : {}),
+        $push: {
+          timeline: eventFrom(actor, change.event, change.message, change.metadata),
+          ...(notice ? { pendingNotices: notice } : {}),
+        },
+        $addToSet: {
+          participantIds: {
+            $each: [actor.id, ...people.map(({ id }) => id)].map((id) => new Types.ObjectId(id)),
+          },
+          ...(change.guardiaId ? { involvedGroupIds: change.guardiaId } : {}),
+        },
+      },
+      { returnDocument: 'after', runValidators: true },
+    )
+    if (!updated) throw conflict()
+    if (notice) await this.dispatch(updated._id, [notice])
+    return this.toDetail(actor, updated, await withPeople(updated.escalationChain))
+  }
+
+  /**
+   * Reparte los avisos ya guardados en la incidencia. Si falla o el proceso muere,
+   * siguen ahí y `dispatchPendingNotices` los retoma.
+   */
+  private async dispatch(incidentId: Types.ObjectId, notices: IPendingNotice[]): Promise<void> {
+    try {
+      for (const { _id: id, userIds, type, title, body, data } of notices) {
+        await this.notifications.notify({ id, userIds, type, title, body, data })
+        await IncidentModel.updateOne(
+          { _id: incidentId },
+          { $pull: { pendingNotices: { _id: id } } },
+          { timestamps: false },
+        )
+      }
+    } catch (error) {
+      logger.error('Avisos pendientes de repartir', {
+        incidentId: incidentId.toString(),
+        message: error instanceof Error ? error.message : 'desconocido',
+      })
+    }
+  }
+
+  private reachedPeople(incident: IncidentDocument, steps: EscalationStepWithPeople[]): People {
+    const people = steps
+      .filter(({ level }) => level <= incident.currentEscalationLevel)
+      .flatMap((step) => step.people)
+    return [...new Map(people.map((person) => [person.id, person])).values()]
+  }
+
+  private async findOrThrow(id: string): Promise<IncidentDocument> {
     const incident = await IncidentModel.findOne({ _id: id, isActive: true })
-    if (!incident) throw new AppError(404, 'NOT_FOUND', 'Incident not found')
+    if (!incident) throw new AppError(404, 'NOT_FOUND', 'Incidencia no encontrada')
+    // Incidencias anteriores a esta versión: se completan al leerlas
+    if (incident.escalationChain.length === 0) {
+      incident.guardiaId = incident.originGroupId
+      incident.escalationChain = await buildChain(incident.originGroupId).catch(() => [])
+    }
     return incident
   }
 
-  private async ensureCanCreateForGuardia(
-    guardiaId: string,
-    userId: string,
-    role: UserRole,
-    userGroupId?: string,
-  ): Promise<void> {
-    const isCoordinator = ['superadmin', 'responsable_cliente', 'responsable_grupo'].includes(role)
-    const guardia = await NodoModel.findOne({
-      _id: guardiaId,
-      tipo: 'guardia',
-    }).select('miembros responsables')
-
-    if (!guardia) {
-      throw new AppError(404, 'NOT_FOUND', 'Guardia no encontrada')
-    }
-    if (isCoordinator || userGroupId === guardiaId) {
-      return
-    }
-
-    const userObjectId = new mongoose.Types.ObjectId(userId)
-    const belongsToGuardia =
-      guardia.miembros.some((id) => id.equals(userObjectId)) ||
-      guardia.responsables.some((id) => id.equals(userObjectId))
-
-    if (!belongsToGuardia) {
-      throw new AppError(403, 'FORBIDDEN', 'No puedes crear una incidencia para esta guardia')
-    }
+  private legacyDefaults({ guardiaId, escalationChain }: IncidentDocument) {
+    return { guardiaId, escalationChain }
   }
 
-  private async getEscalationLevels(originGuardiaId: string): Promise<EscalationLevel[]> {
-    const levels: EscalationLevel[] = []
-    const visitedNodeIds = new Set<string>([originGuardiaId])
-    let currentNode = await NodoModel.findOne({ _id: originGuardiaId, tipo: 'guardia' }).select(
-      'parentId',
-    )
-
-    while (currentNode?.parentId && levels.length < 5) {
-      const parentId = currentNode.parentId.toString()
-      if (visitedNodeIds.has(parentId)) break
-
-      const parent = await NodoModel.findById(parentId).select('parentId')
-      if (!parent) break
-
-      visitedNodeIds.add(parentId)
-      levels.push((levels.length + 2) as EscalationLevel)
-      currentNode = parent
+  private toDetail(
+    actor: AuthUser,
+    incident: IncidentDocument,
+    steps: EscalationStepWithPeople[],
+  ): IncidentDetail {
+    const { _id, __v, participantIds, isActive, pendingNotices, timeline, ...fields } =
+      incident.toObject()
+    const detail = {
+      ...fields,
+      id: _id.toString(),
+      escalationChain: steps,
+      timeline: timeline.map(({ _id: eventId, ...event }) => ({
+        ...event,
+        id: eventId.toString(),
+      })),
+      actions: allowedActions(incident, steps, actor),
     }
+    // Express convierte fechas e identificadores en texto al responder
+    return detail as unknown as IncidentDetail
+  }
 
-    return levels
+  private async assertCanCreate(actor: AuthUser, guardiaId: string): Promise<void> {
+    if (['superadmin', 'responsable_cliente', 'responsable_grupo'].includes(actor.role)) return
+    if (actor.groupId === guardiaId) return
+    const belongs = await NodoModel.exists({
+      _id: guardiaId,
+      tipo: 'guardia',
+      $or: [{ miembros: actor.id }, { responsables: actor.id }],
+    })
+    if (!belongs) {
+      throw new AppError(403, 'FORBIDDEN', 'No puedes crear una incidencia para esta guardia')
+    }
   }
 }

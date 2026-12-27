@@ -1,102 +1,102 @@
 {
   "list": {
-    "title": "Incidents",
     "empty": "No incidents",
-    "emptyFiltered": "No incidents match the applied filters",
+    "mine": "Mine",
     "active": "Active",
     "all": "All"
   },
   "detail": {
-    "title": "Incident detail",
-    "application": "Affected application",
+    "title": "Incident",
+    "back": "Back to incidents",
+    "description": "Description",
     "caller": "Caller",
-    "callerPhone": "Phone",
-    "originGroup": "Origin group",
-    "involvedGroups": "Involved groups",
-    "escalationLevel": "Escalation level",
-    "slaDeadline": "SLA deadline",
-    "slaBreached": "SLA breached",
-    "timeline": "Timeline",
+    "guardia": "Current on-call team",
+    "origin": "Received by {{name}}",
+    "assigned": "{{name}} is working on it",
+    "unassigned": "Waiting for someone to take it",
+    "sla": "Due: {{date}}",
+    "slaBreached": "Overdue",
+    "ladder": "Escalation levels",
+    "timeline": "History",
+    "actions": "Actions",
     "resolution": "Resolution"
   },
-  "create": {
-    "title": "New incident",
-    "fields": {
-      "title": "Title",
-      "titlePlaceholder": "Briefly describe the issue",
-      "description": "Description",
-      "descriptionPlaceholder": "Detail the problem, symptoms and context",
-      "application": "Application or system",
-      "applicationPlaceholder": "e.g.: Web portal, Banking core...",
-      "severity": "Severity",
-      "callerName": "Caller name",
-      "callerPhone": "Caller phone",
-      "group": "Receiving group"
-    },
-    "submit": "Create incident",
-    "success": "Incident created successfully"
+  "ladder": {
+    "level": "Level {{level}}",
+    "current": "Current level",
+    "reached": "Notified",
+    "noPeople": "No active people",
+    "miembros": "On-call team",
+    "responsables": "On-call managers",
+    "contactosAlerta": "Contacts"
   },
   "actions": {
-    "acknowledge": "Acknowledge (ACK)",
-    "acknowledgeShort": "ACK",
-    "takeOwnership": "Take ownership",
+    "take": "Take",
+    "relieve": "Take over",
     "escalate": "Escalate",
-    "escalateToGroup": "Escalate to another group",
+    "transfer": "Transfer to another team",
+    "change_severity": "Change priority",
     "resolve": "Resolve",
-    "close": "Close",
-    "addComment": "Add comment"
+    "reopen": "Reopen",
+    "close": "Close"
   },
-  "escalation": {
-    "title": "Escalate incident",
-    "level": "Escalation level",
-    "targetGroup": "Target group",
-    "reason": "Escalation reason",
-    "reasonPlaceholder": "Explain why escalation is needed",
-    "levels": {
-      "1": "Active on-call",
-      "2": "On-call manager",
-      "3": "Group manager",
-      "4": "Client manager",
-      "5": "Account manager",
-      "6": "CEO / Executive team"
-    },
-    "confirm": "Confirm escalation",
-    "success": "Incident escalated successfully"
+  "forms": {
+    "escalate": "Level {{level}} ({{name}}) will be notified: {{people}}.",
+    "transfer": "The other team will be notified and start at its first level. The full history is kept.",
+    "closeConfirm": "A closed incident cannot be changed. Close it?",
+    "reason": "Reason",
+    "reasonPlaceholder": "What you have seen and what you need",
+    "guardia": "Destination team",
+    "noGuardias": "No other team has people assigned",
+    "severity": "New priority",
+    "summary": "Solution applied",
+    "summaryPlaceholder": "How it was resolved",
+    "rootCause": "Cause (optional)",
+    "preventiveActions": "How to prevent it (optional)",
+    "minLength": "Enter at least {{count}} characters",
+    "chooseGuardia": "Choose the destination team",
+    "chooseSeverity": "Choose a different priority"
   },
-  "resolve": {
-    "title": "Resolve incident",
-    "summary": "Resolution summary",
-    "summaryPlaceholder": "Describe how the issue was resolved",
-    "rootCause": "Root cause",
-    "rootCausePlaceholder": "Identify the root cause of the problem",
-    "preventiveActions": "Preventive actions",
-    "preventiveActionsPlaceholder": "What can be done to prevent recurrence?",
-    "submit": "Mark as resolved",
-    "success": "Incident resolved successfully"
+  "notes": {
+    "title": "Add to history",
+    "placeholder": "What you checked, did or found out",
+    "submit": "Add",
+    "comment": "Comment",
+    "hypothesis": "Hypothesis",
+    "action": "Action",
+    "finding": "Information"
+  },
+  "timeline": {
+    "created": "{{user}} created the incident in {{toGuardia}}",
+    "taken": "{{user}} is working on it",
+    "escalated": "{{user}} escalated from level {{fromLevel}} to {{toLevel}} ({{levelName}})",
+    "transferred": "{{user}} transferred it from {{fromGuardia}} to {{toGuardia}}",
+    "severity_changed": "{{user}} changed the priority from {{fromSeverity}} to {{toSeverity}}",
+    "comment": "{{user}}",
+    "resolved": "{{user}} resolved it",
+    "reopened": "{{user}} reopened it",
+    "closed": "{{user}} closed it",
+    "other": "{{user}}",
+    "notified": "Notified: {{names}}",
+    "skipped": "Levels without people: {{levels}}",
+    "rootCause": "Cause: {{text}}",
+    "preventiveActions": "Prevention: {{text}}"
   },
   "status": {
-    "open": "Open",
-    "acknowledged": "Acknowledged",
+    "open": "Pending",
+    "acknowledged": "Pending",
     "in_progress": "In progress",
     "escalated": "Escalated",
     "resolved": "Resolved",
     "closed": "Closed"
   },
-  "timeline": {
-    "created": "Incident created by {{user}}",
-    "acknowledged": "{{user}} acknowledged",
-    "escalated": "{{user}} escalated to level {{level}}: {{reason}}",
-    "cross_group": "{{user}} transferred to group {{group}}: {{reason}}",
-    "resolved": "{{user}} marked as resolved",
-    "closed": "Incident closed",
-    "auto_escalated": "Auto-escalated to level {{level}} (timeout {{minutes}} min)",
-    "comment": "{{user}}: {{message}}"
+  "severity": {
+    "P1": "P1 · Critical",
+    "P2": "P2 · High",
+    "P3": "P3 · Medium",
+    "P4": "P4 · Low"
   },
-  "notifications": {
-    "newIncident": "New {{severity}} incident",
-    "ackRequired": "Acknowledgment required",
-    "escalated": "Incident escalated to level {{level}}",
-    "slaWarning": "⚠️ SLA at {{percent}}% on {{severity}} incident",
-    "slaBreached": "🚨 SLA breached - {{title}}"
+  "create": {
+    "title": "New incident"
   }
 }

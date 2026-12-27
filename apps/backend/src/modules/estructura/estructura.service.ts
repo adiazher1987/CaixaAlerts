@@ -1,5 +1,6 @@
-import type { CreateNodoDto, UpdateNodoDto } from '@caixalertas/types'
+import { ACTIVE_STATUSES, type CreateNodoDto, type UpdateNodoDto } from '@caixalertas/types'
 import { NodoModel } from './estructura.model'
+import { IncidentModel } from '../incidents/incident.model'
 import { AppError } from '../../middleware/errorHandler.middleware'
 
 export class EstructuraService {
@@ -33,6 +34,11 @@ export class EstructuraService {
   async delete(id: string) {
     const children = await NodoModel.countDocuments({ parentId: id })
     if (children > 0) throw new AppError(400, 'BAD_REQUEST', 'No se puede eliminar un nodo con hijos')
+    const isInUse = await IncidentModel.exists({
+      'escalationChain.nodeId': id,
+      status: { $in: ACTIVE_STATUSES },
+    })
+    if (isInUse) throw new AppError(409, 'CONFLICT', 'Hay incidencias activas que dependen de este nodo')
     const nodo = await NodoModel.findByIdAndDelete(id)
     if (!nodo) throw new AppError(404, 'NOT_FOUND', 'Nodo no encontrado')
   }

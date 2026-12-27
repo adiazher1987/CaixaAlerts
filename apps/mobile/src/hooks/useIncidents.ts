@@ -1,73 +1,60 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { getApiClient } from '@caixalertas/api-client'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { getApiClient, type CaixAlertasApiClient } from '@caixalertas/api-client'
 import type {
-  IncidentFilters,
+  ApiResponse,
   CreateIncidentDto,
-  AcknowledgeIncidentDto,
-  EscalateIncidentDto,
-  ResolveIncidentDto,
+  IncidentDetail,
+  IncidentFilters,
 } from '@caixalertas/types'
 
-export const INCIDENT_KEYS = {
+const KEYS = {
   all: ['incidents'] as const,
-  list: (filters?: IncidentFilters) => [...INCIDENT_KEYS.all, 'list', filters] as const,
-  detail: (id: string) => [...INCIDENT_KEYS.all, 'detail', id] as const,
+  list: (filters?: IncidentFilters) => ['incidents', 'list', filters] as const,
+  detail: (id: string) => ['incidents', 'detail', id] as const,
 }
+
+/** Todos deben ver lo mismo: se refresca solo mientras la pantalla está abierta. */
+const REFRESH_MS = 15_000
 
 export const useIncidents = (filters?: IncidentFilters) =>
   useQuery({
-    queryKey: INCIDENT_KEYS.list(filters),
+    queryKey: KEYS.list(filters),
     queryFn: () => getApiClient().incidents.list(filters),
     select: (res) => res.data,
+    refetchInterval: REFRESH_MS,
   })
 
 export const useIncident = (id: string) =>
   useQuery({
-    queryKey: INCIDENT_KEYS.detail(id),
+    queryKey: KEYS.detail(id),
     queryFn: () => getApiClient().incidents.getById(id),
     select: (res) => res.data,
     enabled: !!id,
+    refetchInterval: REFRESH_MS,
   })
 
 export const useCreateIncident = () => {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (dto: CreateIncidentDto) => getApiClient().incidents.create(dto),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: INCIDENT_KEYS.all })
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEYS.all }),
   })
 }
 
-export const useAcknowledge = () => {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (dto: AcknowledgeIncidentDto) => getApiClient().incidents.acknowledge(dto),
-    onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: INCIDENT_KEYS.detail(variables.incidentId) })
-      void queryClient.invalidateQueries({ queryKey: INCIDENT_KEYS.list() })
-    },
-  })
-}
+export type IncidentRequest = (
+  api: CaixAlertasApiClient['incidents'],
+) => Promise<ApiResponse<IncidentDetail>>
 
-export const useEscalate = () => {
+/** Ejecuta cualquier acción sobre una incidencia. La respuesta ya trae la ficha actualizada. */
+export const useIncidentAction = (id: string) => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (dto: EscalateIncidentDto) => getApiClient().incidents.escalate(dto),
-    onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: INCIDENT_KEYS.detail(variables.incidentId) })
-      void queryClient.invalidateQueries({ queryKey: INCIDENT_KEYS.list() })
+    mutationFn: (request: IncidentRequest) => request(getApiClient().incidents),
+    onSuccess: async (response) => {
+      queryClient.setQueryData(KEYS.detail(id), response)
+      await queryClient.invalidateQueries({ queryKey: ['incidents', 'list'] })
     },
-  })
-}
-
-export const useResolve = () => {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (dto: ResolveIncidentDto) => getApiClient().incidents.resolve(dto),
-    onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: INCIDENT_KEYS.detail(variables.incidentId) })
-      void queryClient.invalidateQueries({ queryKey: INCIDENT_KEYS.list() })
-    },
+    // Suele ser que otra persona se ha adelantado: se muestra el estado real
+    onError: () => queryClient.invalidateQueries({ queryKey: KEYS.detail(id) }),
   })
 }

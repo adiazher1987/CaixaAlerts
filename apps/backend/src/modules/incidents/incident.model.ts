@@ -1,147 +1,147 @@
-import mongoose, { type Document, type Model, Schema } from 'mongoose'
-import type {
-  IncidentSeverity,
-  IncidentStatus,
-  EscalationLevel,
-  TimelineEventType,
+import mongoose, { Schema, type HydratedDocument, type Types } from 'mongoose'
+import {
+  SEVERITY_SLA_MINUTES,
+  type EscalationGroup,
+  type IncidentSeverity,
+  type IncidentStatus,
+  type NotificationData,
+  type NotificationType,
+  type TimelineEventType,
+  type TimelineMetadata,
 } from '@caixalertas/types'
-import { SEVERITY_SLA_MINUTES } from '@caixalertas/types'
+
+export interface IEscalationStep {
+  level: number
+  nodeId: Types.ObjectId
+  name: string
+  group: EscalationGroup
+}
 
 export interface ITimelineEvent {
-  _id: mongoose.Types.ObjectId
+  _id: Types.ObjectId
   type: TimelineEventType
-  userId: mongoose.Types.ObjectId
+  userId: Types.ObjectId
   userName: string
   message: string
-  metadata?: Record<string, unknown>
+  metadata?: TimelineMetadata
   createdAt: Date
 }
 
-export interface IIncidentDocument extends Document {
-  _id: mongoose.Types.ObjectId
+/** Aviso guardado junto al cambio que lo provoca, hasta que se reparte a cada persona. */
+export interface IPendingNotice {
+  _id: Types.ObjectId
+  userIds: Types.ObjectId[]
+  type: NotificationType
+  title: string
+  body: string
+  data: NotificationData
+}
+
+export interface IIncident {
   title: string
   description: string
   application?: string
   severity: IncidentSeverity
   status: IncidentStatus
-  currentEscalationLevel: EscalationLevel
-  originGroupId: mongoose.Types.ObjectId
-  involvedGroupIds: mongoose.Types.ObjectId[]
-  createdById: mongoose.Types.ObjectId
-  acknowledgedById?: mongoose.Types.ObjectId
-  acknowledgedAt?: Date
-  resolvedById?: mongoose.Types.ObjectId
+  version: number
+  originGroupId: Types.ObjectId
+  guardiaId: Types.ObjectId
+  involvedGroupIds: Types.ObjectId[]
+  escalationChain: IEscalationStep[]
+  currentEscalationLevel: number
+  /** Quien la creó y todas las personas avisadas hasta ahora. */
+  participantIds: Types.ObjectId[]
+  createdById: Types.ObjectId
+  assignedToId?: Types.ObjectId
+  assignedToName?: string
   resolvedAt?: Date
   resolutionSummary?: string
-  rootCause?: string
-  preventiveActions?: string
   closedAt?: Date
   slaDeadline: Date
   slaBreached: boolean
   externalCallerId?: string
   externalCallerPhone?: string
   timeline: ITimelineEvent[]
+  pendingNotices: IPendingNotice[]
   isActive: boolean
   createdAt: Date
   updatedAt: Date
 }
 
-const timelineSchema = new Schema<ITimelineEvent>(
+export type IncidentDocument = HydratedDocument<IIncident>
+
+/** El plazo cuenta siempre desde la creación, también al cambiar la prioridad. */
+export const slaDeadlineFor = (severity: IncidentSeverity, createdAt: Date): Date =>
+  new Date(createdAt.getTime() + SEVERITY_SLA_MINUTES[severity] * 60_000)
+
+const nodo = { type: Schema.Types.ObjectId, ref: 'NodoEstructura' }
+const user = { type: Schema.Types.ObjectId, ref: 'User' }
+
+const stepSchema = new Schema<IEscalationStep>(
   {
-    type: {
-      type: String,
-      enum: [
-        'created',
-        'acknowledged',
-        'escalated',
-        'cross_group',
-        'status_changed',
-        'comment',
-        'resolved',
-        'closed',
-        'auto_escalated',
-      ],
-      required: true,
-    },
-    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    userName: { type: String, required: true },
-    message: { type: String, required: true },
-    metadata: { type: Schema.Types.Mixed },
+    level: { type: Number, required: true },
+    nodeId: { ...nodo, required: true },
+    name: { type: String, required: true },
+    group: { type: String, enum: ['miembros', 'responsables', 'contactosAlerta'], required: true },
   },
-  { timestamps: { createdAt: true, updatedAt: false } },
+  { _id: false },
 )
 
-const incidentSchema = new Schema<IIncidentDocument>(
+const timelineSchema = new Schema<ITimelineEvent>({
+  type: { type: String, required: true },
+  userId: { ...user, required: true },
+  userName: { type: String, required: true },
+  message: { type: String, default: '' },
+  metadata: { type: Schema.Types.Mixed },
+  createdAt: { type: Date, required: true },
+})
+
+const pendingNoticeSchema = new Schema<IPendingNotice>({
+  userIds: { type: [user], required: true },
+  type: { type: String, required: true },
+  title: { type: String, required: true },
+  body: { type: String, required: true },
+  data: { type: Schema.Types.Mixed, required: true },
+})
+
+const incidentSchema = new Schema<IIncident>(
   {
     title: { type: String, required: true, trim: true },
     description: { type: String, required: true },
     application: { type: String, trim: true },
-    severity: {
-      type: String,
-      enum: ['P1', 'P2', 'P3', 'P4'],
-      required: true,
-      index: true,
-    },
+    severity: { type: String, enum: ['P1', 'P2', 'P3', 'P4'], required: true },
     status: {
       type: String,
       enum: ['open', 'acknowledged', 'in_progress', 'escalated', 'resolved', 'closed'],
       default: 'open',
-      index: true,
     },
-    currentEscalationLevel: { type: Number, min: 1, max: 6, default: 1 },
-    originGroupId: {
-      type: Schema.Types.ObjectId,
-      ref: 'NodoEstructura',
-      required: true,
-      index: true,
-    },
-    involvedGroupIds: [{ type: Schema.Types.ObjectId, ref: 'NodoEstructura' }],
-    createdById: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    acknowledgedById: { type: Schema.Types.ObjectId, ref: 'User' },
-    acknowledgedAt: { type: Date },
-    resolvedById: { type: Schema.Types.ObjectId, ref: 'User' },
+    version: { type: Number, default: 0 },
+    originGroupId: { ...nodo, required: true },
+    guardiaId: { ...nodo, required: true, index: true },
+    involvedGroupIds: [nodo],
+    escalationChain: [stepSchema],
+    currentEscalationLevel: { type: Number, min: 1, default: 1 },
+    participantIds: { type: [user], index: true },
+    createdById: { ...user, required: true },
+    assignedToId: user,
+    assignedToName: { type: String },
     resolvedAt: { type: Date },
     resolutionSummary: { type: String },
-    rootCause: { type: String },
-    preventiveActions: { type: String },
     closedAt: { type: Date },
-    slaDeadline: { type: Date, required: true, index: true },
-    slaBreached: { type: Boolean, default: false, index: true },
+    slaDeadline: { type: Date, required: true },
+    slaBreached: { type: Boolean, default: false },
     externalCallerId: { type: String },
     externalCallerPhone: { type: String },
     timeline: [timelineSchema],
-    isActive: { type: Boolean, default: true, index: true },
+    pendingNotices: [pendingNoticeSchema],
+    isActive: { type: Boolean, default: true },
   },
-  {
-    timestamps: true,
-    toJSON: {
-      virtuals: true,
-      transform: (_doc, ret: Record<string, unknown>) => {
-        ret['id'] = ret['_id']
-        delete ret['_id']
-        delete ret['__v']
-        return ret
-      },
-    },
-  },
+  { timestamps: true },
 )
 
-// Índices compuestos para las queries más frecuentes
 incidentSchema.index({ status: 1, createdAt: -1 })
-incidentSchema.index({ originGroupId: 1, status: 1 })
-incidentSchema.index({ slaDeadline: 1, slaBreached: 1 })
+incidentSchema.index({ slaBreached: 1, slaDeadline: 1 })
 
-// El SLA debe existir antes de la validación de Mongoose, ya que es obligatorio.
-incidentSchema.pre('validate', function () {
-  if (this.isNew) {
-    const slaMinutes = SEVERITY_SLA_MINUTES[this.severity]
-    const deadline = new Date()
-    deadline.setMinutes(deadline.getMinutes() + slaMinutes)
-    this.slaDeadline = deadline
-  }
-})
+incidentSchema.index({ 'pendingNotices._id': 1 }, { sparse: true })
 
-export const IncidentModel: Model<IIncidentDocument> = mongoose.model<IIncidentDocument>(
-  'Incident',
-  incidentSchema,
-)
+export const IncidentModel = mongoose.model<IIncident>('Incident', incidentSchema)

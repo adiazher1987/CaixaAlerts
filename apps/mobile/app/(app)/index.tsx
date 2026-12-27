@@ -2,13 +2,13 @@ import { View, Text, ScrollView, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '../../src/stores/auth.store'
 import { useIncidents } from '../../src/hooks/useIncidents'
-import type { IncidentStatus } from '@caixalertas/types'
+import { ACTIVE_STATUSES } from '@caixalertas/types'
 
 export default function DashboardScreen() {
   const { t } = useTranslation('common')
   const { user } = useAuthStore()
   const { data: activeData } = useIncidents({
-    status: ['open', 'acknowledged', 'in_progress', 'escalated'] as IncidentStatus[],
+    status: ACTIVE_STATUSES,
     limit: 100,
   })
 

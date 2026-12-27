@@ -1,55 +1,39 @@
 import type { AxiosInstance } from 'axios'
 import type {
-  Incident,
-  IncidentWithRelations,
-  CreateIncidentDto,
-  AcknowledgeIncidentDto,
-  EscalateIncidentDto,
-  ResolveIncidentDto,
   AddCommentDto,
+  ApiResponse,
+  ChangeSeverityDto,
+  CreateIncidentDto,
+  Incident,
+  IncidentDetail,
   IncidentFilters,
   PaginatedResult,
-  ApiResponse,
+  ReasonDto,
+  ResolveIncidentDto,
+  TransferIncidentDto,
+  VersionedDto,
 } from '@caixalertas/types'
 
-export const createIncidentEndpoints = (client: AxiosInstance) => ({
-  list: (filters?: IncidentFilters) =>
-    client
-      .get<ApiResponse<PaginatedResult<Incident>>>('/incidents', { params: filters })
-      .then((r) => r.data),
+export const createIncidentEndpoints = (client: AxiosInstance) => {
+  const post = (path: string, dto: object) =>
+    client.post<ApiResponse<IncidentDetail>>(`/incidents${path}`, dto).then((r) => r.data)
 
-  getById: (id: string) =>
-    client
-      .get<ApiResponse<IncidentWithRelations>>(`/incidents/${id}`)
-      .then((r) => r.data),
+  return {
+    list: (filters?: IncidentFilters) =>
+      client
+        .get<ApiResponse<PaginatedResult<Incident>>>('/incidents', { params: filters })
+        .then((r) => r.data),
+    getById: (id: string) =>
+      client.get<ApiResponse<IncidentDetail>>(`/incidents/${id}`).then((r) => r.data),
 
-  create: (dto: CreateIncidentDto) =>
-    client
-      .post<ApiResponse<Incident>>('/incidents', dto)
-      .then((r) => r.data),
-
-  acknowledge: (dto: AcknowledgeIncidentDto) =>
-    client
-      .post<ApiResponse<Incident>>(`/incidents/${dto.incidentId}/acknowledge`, dto)
-      .then((r) => r.data),
-
-  escalate: (dto: EscalateIncidentDto) =>
-    client
-      .post<ApiResponse<Incident>>(`/incidents/${dto.incidentId}/escalate`, dto)
-      .then((r) => r.data),
-
-  resolve: (dto: ResolveIncidentDto) =>
-    client
-      .post<ApiResponse<Incident>>(`/incidents/${dto.incidentId}/resolve`, dto)
-      .then((r) => r.data),
-
-  close: (id: string) =>
-    client
-      .post<ApiResponse<Incident>>(`/incidents/${id}/close`)
-      .then((r) => r.data),
-
-  addComment: (dto: AddCommentDto) =>
-    client
-      .post<ApiResponse<Incident>>(`/incidents/${dto.incidentId}/comments`, dto)
-      .then((r) => r.data),
-})
+    create: (dto: CreateIncidentDto) => post('', dto),
+    take: (id: string, dto: VersionedDto) => post(`/${id}/take`, dto),
+    escalate: (id: string, dto: ReasonDto) => post(`/${id}/escalate`, dto),
+    transfer: (id: string, dto: TransferIncidentDto) => post(`/${id}/transfer`, dto),
+    changeSeverity: (id: string, dto: ChangeSeverityDto) => post(`/${id}/severity`, dto),
+    resolve: (id: string, dto: ResolveIncidentDto) => post(`/${id}/resolve`, dto),
+    reopen: (id: string, dto: ReasonDto) => post(`/${id}/reopen`, dto),
+    close: (id: string, dto: VersionedDto) => post(`/${id}/close`, dto),
+    addComment: (id: string, dto: AddCommentDto) => post(`/${id}/comments`, dto),
+  }
+}

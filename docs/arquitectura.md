@@ -10,32 +10,44 @@ NTT Data tiene varios grupos (G8 Arquitectura, G9 Data, G10 Aplicaciones…) con
 El login con email y contraseña es provisional: la idea es sustituirlo por el corporativo (OIDC o SAML).
 
 ## Dominio
-El árbol `NodoEstructura` define a quién se avisa:
+El árbol `NodoEstructura` define a quién se avisa. La cadena de una guardia es:
 
-| Nivel | Nodo | Destinatarios |
+| Nivel | Nodo | Personas |
 |---|---|---|
 | 1 | Guardia | `miembros` |
 | 2 | Guardia | `responsables` |
-| 3 y siguientes | Agrupación (puede haber varias anidadas) | `contactosAlerta` |
+| 3 y siguientes | Agrupaciones, de abajo arriba | `contactosAlerta` |
 | Último | Cliente | `contactosAlerta` |
 
-La guardia tiene además sus `aplicaciones`: la aplicación afectada determina la guardia.
+La guardia tiene además sus `aplicaciones`.
 
-## Reglas de escalado (objetivo, aún sin implementar)
-Confirmadas por el responsable del producto:
-1. Al crear la incidencia se avisa siempre al nivel 1.
-2. El operador escala a su responsable; cada responsable decide si sube al siguiente nivel.
+## Ciclo de una incidencia
+Código: `apps/backend/src/modules/incidents` (`incident.escalation.ts`, `incident.policy.ts`, `incident.service.ts`).
 
-Propuestas, pendientes de confirmar:
-- Sin respuesta: se repite el aviso y se marca, pero no se sube solo.
-- `superadmin` puede escalar si un nivel queda bloqueado.
-- Derivar a otra guardia es lateral: empieza en el nivel 1 de la guardia de destino.
+- **Crear**: avisa a los miembros de la guardia (o a sus responsables, si no hay miembros). Sin nadie en la guardia, se rechaza.
+- **Atender**: la persona queda como responsable visible. Otra avisada puede relevarla.
+- **Escalar**: sube al siguiente nivel de la guardia actual, con motivo. Los niveles sin personas activas se pasan de largo y queda anotado.
+- **Traspasar**: pasa a otra guardia, también de otro árbol, con motivo. Empieza en su primer nivel. El plazo no se reinicia.
+- **Cambiar prioridad**: recalcula el plazo desde la creación.
+- **Resolver → reabrir o cerrar**. Cerrada no admite cambios.
+
+| Quién | Puede |
+|---|---|
+| Cualquiera con sesión | Ver todo |
+| Nivel actual | Escalar; atender una pendiente |
+| Niveles ya avisados de la guardia actual | Traspasar, cambiar prioridad, resolver, reabrir, cerrar, relevar |
+| Quien ya participó (guardia anterior, quien la creó) | Anotar |
+| `superadmin` | Todo, para desbloquear |
+
+Escalar es siempre decisión de una persona. Nada sube solo por tiempo.
+Pendiente de confirmar: repetir el aviso si nadie responde.
 
 ## Decisiones técnicas
-- **Se mantiene el árbol actual.** Codex propuso políticas de escalado versionadas aparte. Se descarta por ahora:
-  duplicarían el árbol. Se adopta la parte útil: guardar en la incidencia una copia de su cadena de escalado.
-- **Cambios de estado atómicos** con un número de versión: si dos personas actúan a la vez, la segunda recibe 409.
-- **Avisos guardados antes de enviarse**, con reintentos y baja de tokens inválidos. El centro de notificaciones es la fuente de verdad, no el push.
+- **Cadena copiada en la incidencia** (`escalationChain`): mover el árbol no afecta a las abiertas. Las personas se leen en cada momento.
+- **Cambios atómicos con `version`**: la app envía la que veía. Si otro se adelantó, responde 409. Las notas no la cambian.
+- **Historial (`timeline`) que solo crece**: se guarda en la misma operación que el cambio y ninguna ruta lo edita. El texto de cada evento lo compone la app, en su idioma, con `type` y `metadata`.
+- **Avisos que no se pierden**: se guardan en la incidencia (`pendingNotices`) en la misma operación que el cambio, se reparten a `Notification` y se envían (`Notification.push`): hasta 5 intentos y baja de tokens inválidos. `jobs.ts` hace los reintentos y marca el SLA vencido.
+- **`actions` en la ficha**: el servidor dice qué puede hacer cada persona y la app solo lo muestra.
 - **Permisos calculados desde la base de datos**: el token solo identifica usuario y sesión. Un cambio de rol o una baja se aplican al momento.
 - **Sesiones revocables**: colección `Session` con el hash del refresh token. Rota en cada uso; reutilizar uno antiguo cierra la sesión.
   El token push cuelga de la sesión: al salir, el dispositivo deja de recibir avisos.
@@ -46,22 +58,15 @@ Propuestas, pendientes de confirmar:
 ## Defectos conocidos
 Quita cada línea al corregirla.
 
-**Bloquean el uso**
-- Nadie recibe avisos: `notifyActiveGuardia` busca turnos (`Guardia`) que ninguna ruta crea; no consulta el árbol.
-- El escalado omite al responsable de guardia y permite saltar niveles; cualquier rol operativo actúa sobre cualquier incidencia.
-- Sin backend: informes, grupos, turnos, cierre y cambio de contraseña por el propio usuario.
-- Resolver usa `Alert.prompt`: solo funciona en iOS. Comentar no tiene pantalla.
-- `checkSlaBreaches` no se ejecuta nunca. En web no hay push.
-
-**Seguridad**
+- El push no se ha probado en un móvil real y en web no existe: allí el aviso solo está en Notificaciones.
+- Sin backend: informes y cambio de contraseña por el propio usuario.
 - `responsable_grupo` sin `groupId` ve a todos los usuarios, y ninguna pantalla asigna `groupId`.
 - `responsable_grupo` puede editar cualquier nodo de la estructura, también de otros grupos.
-- La derivación acepta cualquier guardia como destino, y los cambios de estado simultáneos no se controlan (plan, fase 2).
 - Los `.env.*` antiguos siguen en el historial de git: hay que rotar los valores que sean reales.
 
 ## Plataformas
 | | Compila | Probada | Falta para publicarla |
 |---|---|---|---|
-| Web | Sí | Login, sesión, usuarios y salida en Chrome, en local | Dominios reales y push web |
+| Web | Sí | Sesión, usuarios y ciclo completo de una incidencia, en Chrome y en local | Dominios reales y push web |
 | Android | Paquete JS | No | JDK 17, `ANDROID_HOME`, ficheros de Firebase, firma |
 | iOS | Paquete JS | No | Xcode 26.4 o posterior, ficheros de Firebase, cuenta Apple y clave APNs |

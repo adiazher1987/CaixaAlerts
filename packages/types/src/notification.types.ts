@@ -3,16 +3,10 @@ import type { IncidentSeverity, EscalationLevel } from './incident.types'
 // ─── Tipos de notificación ───────────────────────────────────────────────────
 export type NotificationType =
   | 'incident_created'
-  | 'incident_acknowledged'
   | 'incident_escalated'
-  | 'incident_cross_group'
+  | 'incident_transferred'
   | 'incident_resolved'
-  | 'incident_closed'
-  | 'incident_sla_warning'    // 80% del SLA consumido
-  | 'incident_sla_breached'
-  | 'auto_escalation_warning' // Aviso antes del auto-escalado
-  | 'guardia_starting'        // Tu guardia empieza en X horas
-  | 'system'
+  | 'incident_reopened'
 
 // ─── Notificación en el centro de notificaciones ─────────────────────────────
 export interface Notification {
@@ -30,7 +24,6 @@ export interface Notification {
 // Datos para abrir la incidencia desde el aviso
 export interface NotificationData {
   incidentId?: string
-  groupId?: string
   severity?: IncidentSeverity
   escalationLevel?: EscalationLevel
 }

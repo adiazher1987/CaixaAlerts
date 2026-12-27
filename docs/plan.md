@@ -22,15 +22,17 @@ Cada fase termina con `npm run verify` y `npm run verify:bundles` en verde.
 - [ ] Desbloqueo biométrico sin guardar la contraseña
 
 ## 2. Escalado y avisos
-- [ ] Elegir la aplicación determina la guardia
-- [ ] Recorrido guardia → responsable → agrupaciones → cliente, sin saltos y solo por quien tiene el nivel
-- [ ] Cada nivel recibe su aviso, con reintentos
-- [ ] Dos acciones simultáneas producen un solo cambio
-- [ ] Derivación lateral a otra guardia
+- [x] Recorrido guardia → responsables → agrupaciones → cliente, solo por quien tiene el nivel
+- [x] Traspaso a otra guardia, también de otro árbol
+- [x] Cada nivel recibe su aviso, con reintentos
+- [x] Dos acciones simultáneas producen un solo cambio
+- [ ] Push recibido en un móvil real, que abra la ficha también con la app cerrada
+- [ ] Elegir la aplicación determina la guardia; nuevos datos del alta
 
 ## 3. Seguimiento común
-- [ ] Comentarios, "en curso", resolver y cerrar en las tres plataformas
-- [ ] Centro de notificaciones y refresco automático
+- [x] Notas, atender, prioridad, resolver, reabrir y cerrar, con historial completo
+- [x] Centro de notificaciones y refresco automático
+- [ ] Adjuntos y capturas en la incidencia
 - [ ] Informes por periodo, grupo, severidad y SLA
 
 ## 4. Publicación

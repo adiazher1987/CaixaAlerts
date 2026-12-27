@@ -84,7 +84,8 @@ export default function AppLayout() {
           headerTitle: t('nav.incidents'),
         }}
       />
-      <Tabs.Screen name="incidents/create" options={{ href: null, title: 'Nueva incidencia' }} />
+      <Tabs.Screen name="incidents/create" options={{ href: null, title: t('incidents:create.title') }} />
+      <Tabs.Screen name="incidents/[id]" options={{ href: null, title: t('incidents:detail.title') }} />
       <Tabs.Screen
         name="notifications/index"
         options={{

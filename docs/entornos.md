@@ -21,6 +21,19 @@ npm run dev:web                                 # web en http://localhost:8081, 
 
 El selector añade LOCAL cuando existe `APP_LOCAL_API_URL`.
 
+### iOS en el simulador
+Con Xcode, CocoaPods y la API en marcha. No hace falta Firebase ni un iPhone; sin Firebase no hay push.
+
+```bash
+cd apps/mobile
+export APP_TARGET=dev APP_LOCAL_API_URL=http://localhost:3000/api/v1
+npx expo prebuild --platform ios    # genera ios/; repítelo si cambia app.config.ts o una dependencia nativa
+npm run dev                         # sirve el código; si dev:web ya está en marcha, vale ese
+open ios/*.xcworkspace              # elige un simulador y pulsa Run
+```
+
+El proyecto generado guarda `APP_TARGET` en `ios/.xcode.env`, porque Xcode no lee las variables de la terminal.
+
 ## Backend
 Un despliegue por entorno, con `APP_ENV`, base de datos, clave JWT y proyecto de Firebase propios.
 No arranca en TST, PRE ni PRO si falta un secreto, si MongoDB no usa TLS o si `CORS_ORIGINS` no son orígenes https exactos.
@@ -42,7 +55,7 @@ La CSP es una propuesta: hay que probarla en TST antes de llevarla a PRO.
 ## Firebase
 Cada app pertenece a un solo proyecto de Firebase. Una app de desarrollo asociada al proyecto de TST
 no recibe avisos enviados por PRE o PRO, aunque el selector apunte allí.
-Sin los dos ficheros de Firebase no se puede generar el proyecto nativo.
+Sin esos ficheros solo se puede generar la app de desarrollo, y no recibe push. PRO falla sin ellos.
 Se entregan al compilar con `GOOGLE_SERVICES_JSON` y `GOOGLE_SERVICE_INFO_PLIST`.
 
 ## Secretos

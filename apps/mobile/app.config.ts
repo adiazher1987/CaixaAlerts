@@ -1,5 +1,6 @@
 import type { ExpoConfig } from 'expo/config'
 import { environmentsFor, resolveTarget, type AppExtra, type AppTarget } from './config/environments.ts'
+import { withXcodeEnv } from './config/withXcodeEnv.mjs'
 
 interface Variant {
   name: string
@@ -44,8 +45,10 @@ export default (): ExpoConfig => {
   // Rutas a ficheros que entrega el gestor de secretos de la compilación; nunca están en git
   const androidFirebase = env['GOOGLE_SERVICES_JSON']
   const iosFirebase = env['GOOGLE_SERVICE_INFO_PLIST']
+  // Solo desarrollo puede compilar sin Firebase, y entonces no recibe push. El resto falla sin él.
+  const usesFirebase = target !== 'dev' || Boolean(androidFirebase ?? iosFirebase)
 
-  return {
+  const config: ExpoConfig = {
     name: variant.name,
     slug: 'caixalertas',
     version: '1.0.0',
@@ -92,8 +95,7 @@ export default (): ExpoConfig => {
         { image: './assets/splash.png', resizeMode: 'contain', backgroundColor: BRAND_COLOR },
       ],
       ['expo-notifications', { icon: './assets/notification-icon.png', color: BRAND_COLOR }],
-      '@react-native-firebase/app',
-      '@react-native-firebase/messaging',
+      ...(usesFirebase ? ['@react-native-firebase/app', '@react-native-firebase/messaging'] : []),
       [
         'expo-build-properties',
         {
@@ -104,4 +106,8 @@ export default (): ExpoConfig => {
     ],
     extra,
   }
+  return withXcodeEnv(config, {
+    APP_TARGET: target,
+    APP_LOCAL_API_URL: target === 'dev' ? env['APP_LOCAL_API_URL'] : undefined,
+  })
 }

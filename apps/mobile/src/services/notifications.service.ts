@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications'
 import { router } from 'expo-router'
 import { Platform } from 'react-native'
 import { getApiClient } from '@caixalertas/api-client'
+import { getApps } from '@react-native-firebase/app'
 import {
   getMessaging,
   getToken,
@@ -25,6 +26,9 @@ Notifications.setNotificationHandler({
     }),
 })
 
+/** Una app de desarrollo puede compilarse sin los ficheros de Firebase: funciona, pero sin push. */
+const hasFirebase = (): boolean => getApps().length > 0
+
 const requestPermission = async (): Promise<boolean> => {
   const current = await Notifications.getPermissionsAsync()
   if (current.granted) return true
@@ -33,7 +37,7 @@ const requestPermission = async (): Promise<boolean> => {
 
 /** Pide permiso y liga este dispositivo a la sesión actual. Requiere sesión iniciada. */
 export const registerPushDevice = async (): Promise<void> => {
-  if (!Device.isDevice) return
+  if (!Device.isDevice || !hasFirebase()) return
   if (Platform.OS === 'android') {
     // El canal debe existir antes de pedir permiso en Android 13+
     await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
@@ -64,15 +68,17 @@ export const setupNotificationListeners = (): (() => void) => {
     void queryClient.invalidateQueries()
   })
   const opened = Notifications.addNotificationResponseReceivedListener(openIncident)
-  const stopTokenRefresh = onTokenRefresh(getMessaging(), (token) => {
-    if (!useAuthStore.getState().isAuthenticated) return
-    getApiClient()
-      .notifications.registerPushToken(token)
-      .catch(() => console.warn('No se ha podido actualizar el registro de avisos'))
-  })
+  const stopTokenRefresh = hasFirebase()
+    ? onTokenRefresh(getMessaging(), (token) => {
+        if (!useAuthStore.getState().isAuthenticated) return
+        getApiClient()
+          .notifications.registerPushToken(token)
+          .catch(() => console.warn('No se ha podido actualizar el registro de avisos'))
+      })
+    : undefined
   return () => {
     received.remove()
     opened.remove()
-    stopTokenRefresh()
+    stopTokenRefresh?.()
   }
 }

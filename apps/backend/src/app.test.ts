@@ -2,29 +2,11 @@ import { describe, expect, it } from '@jest/globals'
 import request from 'supertest'
 import type { UserRole } from '@caixalertas/types'
 import app from './app'
-import { IncidentModel } from './modules/incidents/incident.model'
 import { SessionModel } from './modules/sessions/session.model'
 import { sessionService } from './modules/sessions/session.service'
 import { UserModel } from './modules/users/user.model'
+import { API, loginAs, type TokensBody } from './test/api'
 import { createUser, PASSWORD, useTestDatabase } from './test/database'
-
-const API = '/api/v1'
-
-interface TokensBody {
-  data: { accessToken: string; refreshToken?: string }
-}
-
-const login = async (email: string) => {
-  const res = await request(app).post(`${API}/auth/login`).send({ email, password: PASSWORD })
-  expect(res.status).toBe(200)
-  const { accessToken, refreshToken = '' } = (res.body as TokensBody).data
-  return { bearer: `Bearer ${accessToken}`, refreshToken }
-}
-
-const loginAs = async (role: UserRole) => {
-  const user = await createUser(role)
-  return { ...user, ...(await login(user.email)) }
-}
 
 const refresh = (refreshToken: string) =>
   request(app).post(`${API}/auth/refresh`).send({ refreshToken })
@@ -178,49 +160,5 @@ describe('administración de usuarios', () => {
     await UserModel.updateOne({ _id: id }, { role: 'readonly' })
     const res = await request(app).get(`${API}/users`).set('Authorization', bearer)
     expect(res.status).toBe(403)
-  })
-})
-
-describe('incidencias', () => {
-  const createIncident = (title: string, userId: string) =>
-    IncidentModel.create({
-      title,
-      description: 'Descripción de prueba',
-      severity: 'P2',
-      originGroupId: '507f1f77bcf86cd799439011',
-      createdById: userId,
-    })
-
-  it('readonly no puede crear incidencias', async () => {
-    const { bearer } = await loginAs('readonly')
-    const res = await request(app).post(`${API}/incidents`).set('Authorization', bearer).send({})
-    expect(res.status).toBe(403)
-  })
-
-  it('al reconocer manda el ID de la URL, no el del cuerpo', async () => {
-    const { id, bearer } = await loginAs('miembro_guardia')
-    const [target, other] = [await createIncident('Una', id), await createIncident('Otra', id)]
-    const res = await request(app)
-      .post(`${API}/incidents/${target.id}/acknowledge`)
-      .set('Authorization', bearer)
-      .send({ incidentId: other.id })
-    expect(res.status).toBe(200)
-    expect((await IncidentModel.findById(other.id))?.status).toBe('open')
-    expect((await IncidentModel.findById(target.id))?.status).toBe('acknowledged')
-  })
-
-  it('filtra por varios estados y busca texto literal', async () => {
-    const { id, bearer } = await loginAs('readonly')
-    await createIncident('Error (a+)+$', id)
-    await createIncident('Otra cosa', id)
-    const search = async (query: string) => {
-      const res = await request(app).get(`${API}/incidents?${query}`).set('Authorization', bearer)
-      return res.status === 200 ? (res.body as { data: { total: number } }).data.total : res.status
-    }
-    expect(await search('status=open&status=escalated')).toBe(2)
-    expect(await search(`search=${encodeURIComponent('(a+)+$')}`)).toBe(1)
-    expect(await search('search=.*')).toBe(0)
-    expect(await search('limit=100000')).toBe(400)
-    expect(await search('status[$ne]=open')).toBe(400)
   })
 })

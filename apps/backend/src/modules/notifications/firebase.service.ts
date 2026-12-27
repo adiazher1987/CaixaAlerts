@@ -23,28 +23,38 @@ export const initFirebase = (): void => {
   firebaseApp = initializeApp({ credential, projectId })
 }
 
-/** Envía el aviso y devuelve los tokens que Firebase ya no reconoce. */
-export const sendPush = async (tokens: string[], message: PushMessage): Promise<string[]> => {
-  if (!firebaseApp || tokens.length === 0) return []
+export const isPushEnabled = (): boolean => firebaseApp !== null
 
-  const invalid: string[] = []
+export interface PushResult {
+  delivered: number
+  /** Fallos temporales: merece la pena reintentar. */
+  failed: number
+  /** Tokens que Firebase ya no reconoce. */
+  invalid: string[]
+}
+
+export const sendPush = async (tokens: string[], message: PushMessage): Promise<PushResult> => {
+  const result: PushResult = { delivered: 0, failed: 0, invalid: [] }
+  if (!firebaseApp) return result
+
   for (let start = 0; start < tokens.length; start += BATCH_SIZE) {
     const batch = tokens.slice(start, start + BATCH_SIZE)
-    const { responses, successCount, failureCount } = await getMessaging(
-      firebaseApp,
-    ).sendEachForMulticast({
+    const { responses } = await getMessaging(firebaseApp).sendEachForMulticast({
       tokens: batch,
       notification: { title: message.title, body: message.body },
       ...(message.data ? { data: message.data } : {}),
       android: { priority: 'high', notification: { channelId: 'incidents' } },
       apns: { headers: { 'apns-priority': '10' }, payload: { aps: { sound: 'default' } } },
     })
-    logger.info('Push enviado', { successCount, failureCount })
     responses.forEach((response, index) => {
       const token = batch[index]
-      if (token && response.error?.code === UNREGISTERED) invalid.push(token)
-      else if (response.error) logger.warn('Push fallido', { code: response.error.code })
+      if (response.success) result.delivered++
+      else if (token && response.error?.code === UNREGISTERED) result.invalid.push(token)
+      else {
+        result.failed++
+        logger.warn('Push fallido', { code: response.error?.code })
+      }
     })
   }
-  return invalid
+  return result
 }
