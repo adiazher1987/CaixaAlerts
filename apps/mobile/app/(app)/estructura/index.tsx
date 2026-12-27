@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import type React from 'react';
+import { useState } from 'react'
 import {
   View, Text, TouchableOpacity, ScrollView,
   ActivityIndicator, StyleSheet, RefreshControl,
@@ -32,7 +33,7 @@ export default function EstructuraScreen() {
   const toggle = (id: string) => {
     setExpanded((prev) => {
       const next = new Set(prev)
-      next.has(id) ? next.delete(id) : next.add(id)
+      if (!next.delete(id)) next.add(id)
       return next
     })
   }
@@ -99,7 +100,7 @@ export default function EstructuraScreen() {
         <ActivityIndicator style={styles.loader} size="large" color="#003087" />
       ) : (
         <ScrollView
-          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
+          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} />}
           contentContainerStyle={roots.length === 0 ? styles.emptyContainer : styles.list}
         >
           {roots.length === 0 ? (

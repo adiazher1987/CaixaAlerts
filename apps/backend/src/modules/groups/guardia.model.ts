@@ -1,5 +1,6 @@
 import mongoose, { type Document, type Model, Schema } from 'mongoose'
-import type { GuardiaStatus } from '@caixalertas/types'
+
+type GuardiaStatus = 'active' | 'scheduled' | 'completed' | 'cancelled'
 
 export interface IGuardiaDocument extends Document {
   _id: mongoose.Types.ObjectId

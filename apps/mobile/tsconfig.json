@@ -1,30 +1,19 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "jsx": "react-native",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
     "noEmit": true,
-    "paths": {
-      "@caixalertas/types": [
-        "../../packages/types/src/index.ts"
-      ],
-      "@caixalertas/i18n": [
-        "../../packages/i18n/src/index.ts"
-      ],
-      "@caixalertas/api-client": [
-        "../../packages/api-client/src/index.ts"
-      ]
-    },
+    "jsx": "react-jsx",
     "lib": [
-      "ES2022",
+      "ES2023",
       "DOM"
-    ]
+    ],
+    "allowImportingTsExtensions": true
   },
   "include": [
-    "**/*.ts",
-    "**/*.tsx",
+    "app",
+    "src",
+    "config",
+    "app.config.ts",
     ".expo/types/**/*.d.ts"
   ]
 }

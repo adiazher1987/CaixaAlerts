@@ -1,57 +1,40 @@
-import React, { useEffect } from 'react'
-import { Stack } from 'expo-router'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { I18nextProvider } from 'react-i18next'
+import { useEffect } from 'react'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { getLocales } from 'expo-localization'
+import { Stack } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
+import { I18nextProvider } from 'react-i18next'
 import { initI18n } from '@caixalertas/i18n'
-import { ApiProvider } from '../src/providers/ApiProvider'
-import { useAuthStore } from '../src/stores/auth.store'
+import { queryClient } from '../src/core/queryClient'
+import { EnvironmentGate } from '../src/features/environment/EnvironmentGate'
 import { setupNotificationListeners } from '../src/services/notifications.service'
+import { useAuthStore } from '../src/stores/auth.store'
 
-// Mantiene el splash screen hasta que estemos listos
-void SplashScreen.preventAutoHideAsync()
+const i18n = initI18n(getLocales()[0]?.languageCode ?? 'es')
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 1000 * 60 * 2,    // 2 minutos
-      retry: 2,
-      refetchOnWindowFocus: true,
-    },
-  },
-})
-
-// Inicializa i18n con el idioma del dispositivo
-const deviceLang = getLocales()[0]?.languageCode ?? 'es'
-const i18n = initI18n(deviceLang)
+const Navigation = () => {
+  const isLoading = useAuthStore((state) => state.isLoading)
+  if (isLoading) return null
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="(auth)" />
+      <Stack.Screen name="(app)" />
+    </Stack>
+  )
+}
 
 export default function RootLayout() {
-  const { loadFromStorage, isLoading } = useAuthStore()
-
   useEffect(() => {
-    void loadFromStorage()
-    const cleanup = setupNotificationListeners()
-    return cleanup
+    void SplashScreen.hideAsync()
+    return setupNotificationListeners()
   }, [])
-
-  useEffect(() => {
-    if (!isLoading) {
-      void SplashScreen.hideAsync()
-    }
-  }, [isLoading])
-
-  if (isLoading) return null
 
   return (
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={i18n}>
-        <ApiProvider>
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="(auth)" />
-            <Stack.Screen name="(app)" />
-          </Stack>
-        </ApiProvider>
+        <EnvironmentGate>
+          <Navigation />
+        </EnvironmentGate>
       </I18nextProvider>
     </QueryClientProvider>
   )

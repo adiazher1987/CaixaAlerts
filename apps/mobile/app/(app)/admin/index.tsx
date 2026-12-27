@@ -1,38 +1,26 @@
-import React from 'react'
 import {
   View, Text, FlatList, TouchableOpacity,
-  ActivityIndicator, RefreshControl, Alert, StyleSheet,
+  ActivityIndicator, RefreshControl, StyleSheet,
 } from 'react-native'
 import { router } from 'expo-router'
+import { useTranslation } from 'react-i18next'
 import type { UserPublic } from '@caixalertas/types'
 import { useUsers, useDeactivateUser } from '../../../src/hooks/useUsers'
-
-const ROLE_LABEL: Record<string, string> = {
-  superadmin: 'Superadmin',
-  responsable_cliente: 'Responsable Cliente',
-  responsable_grupo: 'Responsable Grupo',
-  responsable_guardia: 'Responsable Guardia',
-  miembro_guardia: 'Miembro Guardia',
-  readonly: 'Solo Lectura',
-}
+import { askConfirmation } from '../../../src/utils/askConfirmation'
 
 export default function AdminUsersScreen() {
+  const { t } = useTranslation('common')
   const { data: users = [], isLoading, refetch, isRefetching } = useUsers()
   const deactivate = useDeactivateUser()
 
   const confirmDeactivate = (user: UserPublic) => {
-    Alert.alert(
-      'Desactivar usuario',
-      `¿Desactivar a ${user.name}? Perderá el acceso a la aplicación.`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Desactivar',
-          style: 'destructive',
-          onPress: () => deactivate.mutate(user.id),
-        },
-      ],
-    )
+    askConfirmation({
+      title: t('deactivateUser.title'),
+      message: t('deactivateUser.message', { name: user.name }),
+      confirmLabel: t('deactivateUser.confirm'),
+      cancelLabel: t('actions.cancel'),
+      onConfirm: () => deactivate.mutate(user.id),
+    })
   }
 
   const renderItem = ({ item }: { item: UserPublic }) => (
@@ -51,7 +39,7 @@ export default function AdminUsersScreen() {
           <Text style={styles.email}>{item.email}</Text>
           <View style={styles.badges}>
             <View style={styles.roleBadge}>
-              <Text style={styles.roleBadgeText}>{ROLE_LABEL[item.role] ?? item.role}</Text>
+              <Text style={styles.roleBadgeText}>{t(`roles.${item.role}`)}</Text>
             </View>
             {!item.isActive && (
               <View style={styles.inactiveBadge}>
@@ -83,7 +71,7 @@ export default function AdminUsersScreen() {
           data={users}
           keyExtractor={(u) => u.id}
           renderItem={renderItem}
-          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
+          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} />}
           contentContainerStyle={users.length === 0 ? styles.emptyContainer : styles.list}
           ListEmptyComponent={
             <Text style={styles.empty}>No hay usuarios registrados</Text>

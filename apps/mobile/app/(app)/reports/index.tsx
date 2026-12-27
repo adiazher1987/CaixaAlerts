@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native'
 import { useQuery } from '@tanstack/react-query'
 import { getApiClient } from '@caixalertas/api-client'

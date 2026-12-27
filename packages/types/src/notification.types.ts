@@ -27,14 +27,12 @@ export interface Notification {
   createdAt: string
 }
 
-// Datos estructurados para deep linking
+// Datos para abrir la incidencia desde el aviso
 export interface NotificationData {
   incidentId?: string
   groupId?: string
   severity?: IncidentSeverity
   escalationLevel?: EscalationLevel
-  deepLink?: string           // e.g. 'caixalertas://incidents/abc123'
-  actionUrl?: string
 }
 
 export interface MarkReadDto {
@@ -48,16 +46,9 @@ export interface NotificationFilters {
   limit?: number
 }
 
-// ─── Payload para Firebase Cloud Messaging ───────────────────────────────────
-export interface FcmPayload {
-  token: string | string[]
+// ─── Mensaje push ────────────────────────────────────────────────────────────
+export interface PushMessage {
   title: string
   body: string
-  data?: Record<string, string>   // FCM solo acepta strings
-  imageUrl?: string
-  sound?: string
-  badge?: number
-  priority?: 'normal' | 'high'
-  collapseKey?: string            // Agrupa notificaciones del mismo incidente
-  ttl?: number                    // Segundos antes de expirar
+  data?: Record<string, string> // FCM solo acepta strings
 }

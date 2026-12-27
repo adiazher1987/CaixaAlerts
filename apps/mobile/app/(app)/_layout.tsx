@@ -1,9 +1,9 @@
-import React, { useRef } from 'react'
 import { Tabs, Redirect, router } from 'expo-router'
 import { useTranslation } from 'react-i18next'
-import { Alert, View, Text, TouchableOpacity, Platform, StyleSheet } from 'react-native'
+import { type ColorValue, View, Text, TouchableOpacity, StyleSheet } from 'react-native'
 import { useAuthStore } from '../../src/stores/auth.store'
 import { useUnreadCount } from '../../src/hooks/useNotifications'
+import { askConfirmation } from '../../src/utils/askConfirmation'
 
 export default function AppLayout() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
@@ -14,28 +14,15 @@ export default function AppLayout() {
 
   if (!isAuthenticated) return <Redirect href="/(auth)/login" />
 
-  const logoutRef = useRef(logout)
-  logoutRef.current = logout
-
-  const doLogout = async () => {
-    await logoutRef.current()
-    if (Platform.OS === 'web') {
-      window.location.replace('/')
-    } else {
-      router.replace('/(auth)/login')
-    }
-  }
-
-  const handleLogoutRef = useRef(() => {})
-  handleLogoutRef.current = () => {
-    if (Platform.OS === 'web') {
-      if (window.confirm('¿Seguro que quieres cerrar sesión?')) void doLogout()
-      return
-    }
-    Alert.alert('Cerrar sesión', '¿Seguro que quieres salir?', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Salir', style: 'destructive', onPress: () => void doLogout() },
-    ])
+  // Al vaciar la sesión, la redirección de arriba lleva al login
+  const confirmLogout = () => {
+    askConfirmation({
+      title: t('auth:logout.title'),
+      message: t('auth:logout.confirm'),
+      confirmLabel: t('auth:logout.title'),
+      cancelLabel: t('actions.cancel'),
+      onConfirm: () => void logout(),
+    })
   }
 
   const HeaderRight = () => (
@@ -61,7 +48,7 @@ export default function AppLayout() {
         </>
       )}
       <TouchableOpacity
-        onPress={() => handleLogoutRef.current()}
+        onPress={() => confirmLogout()}
         style={headerStyles.btn}
         accessibilityRole="button"
         accessibilityLabel="Cerrar sesión"
@@ -125,11 +112,11 @@ const headerStyles = StyleSheet.create({
   btnText: { color: '#fff', fontSize: 13, fontWeight: '500' },
 })
 
-const TabIcon = ({ label, color }: { label: string; color: string }) => (
+const TabIcon = ({ label, color }: { label: string; color: ColorValue }) => (
   <Text style={{ fontSize: 20, color }}>{label}</Text>
 )
 
-const NotificationTabIcon = ({ color }: { color: string }) => {
+const NotificationTabIcon = ({ color }: { color: ColorValue }) => {
   const { data: count = 0 } = useUnreadCount()
   return (
     <View>

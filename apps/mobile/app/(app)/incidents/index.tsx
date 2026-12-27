@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import {
   View,
   FlatList,
@@ -108,7 +108,7 @@ export default function IncidentsScreen() {
           data={data?.data ?? []}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
+          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} />}
           contentContainerStyle={data?.data.length === 0 ? styles.emptyContainer : styles.list}
           ListEmptyComponent={
             <Text style={styles.empty} accessibilityRole="text">

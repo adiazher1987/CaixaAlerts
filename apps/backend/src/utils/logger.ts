@@ -3,36 +3,15 @@ import { config } from '../config'
 
 const { combine, timestamp, errors, json, colorize, simple } = winston.format
 
+// Solo consola: la plataforma recoge los logs. No registres emails, teléfonos ni tokens.
 export const logger = winston.createLogger({
   level: config.logging.level,
-  format: combine(
-    timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
-    errors({ stack: true }),
-    json(),
-  ),
-  defaultMeta: { service: 'caixalertas-backend' },
+  silent: config.env === 'test',
+  defaultMeta: { service: 'caixalertas-backend', env: config.env },
+  format: combine(errors({ stack: true }), timestamp(), json()),
   transports: [
-    new winston.transports.Console({
-      format: config.isDev ? combine(colorize(), simple()) : combine(timestamp(), json()),
-    }),
+    new winston.transports.Console(
+      config.isDeployed ? {} : { format: combine(colorize(), simple()) },
+    ),
   ],
 })
-
-// En producción, también log a fichero rotativo
-if (config.isProd) {
-  logger.add(
-    new winston.transports.File({
-      filename: 'logs/error.log',
-      level: 'error',
-      maxsize: 10 * 1024 * 1024, // 10MB
-      maxFiles: 5,
-    }),
-  )
-  logger.add(
-    new winston.transports.File({
-      filename: 'logs/combined.log',
-      maxsize: 10 * 1024 * 1024,
-      maxFiles: 10,
-    }),
-  )
-}

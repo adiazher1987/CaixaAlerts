@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express'
 import { logger } from '../utils/logger'
-import { sendInternalError, sendBadRequest } from '../utils/responses'
+import { sendError, sendInternalError } from '../utils/responses'
 
 export class AppError extends Error {
   constructor(
@@ -14,42 +14,34 @@ export class AppError extends Error {
   }
 }
 
-// Middleware de manejo global de errores (debe tener 4 parámetros)
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export const errorHandler = (err: Error, req: Request, res: Response, _next: NextFunction): void => {
-  if (err instanceof AppError) {
-    res.status(err.statusCode).json({
-      success: false,
-      error: err.error,
-      message: err.message,
-      statusCode: err.statusCode,
-      details: err.details,
-    })
-    return
-  }
-
-  // Errores de validación de Mongoose
-  if (err.name === 'ValidationError') {
-    sendBadRequest(res, 'Validation error')
-    return
-  }
-
-  // Errores de cast de Mongoose (ID inválido)
-  if (err.name === 'CastError') {
-    sendBadRequest(res, 'Invalid ID format')
-    return
-  }
-
-  logger.error('Unhandled error:', { error: err.message, stack: err.stack, path: req.path })
-  sendInternalError(res)
+interface KnownError extends Error {
+  status?: number
+  code?: number
 }
 
-// Maneja rutas no encontradas (404)
-export const notFoundHandler = (req: Request, res: Response): void => {
-  res.status(404).json({
-    success: false,
-    error: 'NOT_FOUND',
-    message: `Route ${req.method} ${req.path} not found`,
-    statusCode: 404,
-  })
+export const errorHandler = (
+  err: KnownError,
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void => {
+  if (res.headersSent) {
+    next(err)
+  } else if (err instanceof AppError) {
+    sendError(res, err.error, err.message, err.statusCode, err.details)
+  } else if (err.name === 'ValidationError' || err.name === 'CastError') {
+    sendError(res, 'BAD_REQUEST', 'Datos no válidos', 400)
+  } else if (err.code === 11000) {
+    sendError(res, 'CONFLICT', 'Ya existe un registro con esos datos', 409)
+  } else if (err.status && err.status >= 400 && err.status < 500) {
+    // JSON mal formado, cuerpo demasiado grande, etc.
+    sendError(res, 'BAD_REQUEST', 'Petición no válida', err.status)
+  } else {
+    logger.error('Error no controlado', { message: err.message, stack: err.stack, path: req.path })
+    sendInternalError(res)
+  }
+}
+
+export const notFoundHandler = (_req: Request, res: Response): void => {
+  sendError(res, 'NOT_FOUND', 'Ruta no encontrada', 404)
 }

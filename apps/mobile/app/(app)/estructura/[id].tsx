@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Alert, Platform, View, Text, TextInput, TouchableOpacity,
   ScrollView, ActivityIndicator, StyleSheet,
@@ -149,7 +149,7 @@ export default function NodoDetailScreen() {
                   onPress={() =>
                     setCollapsedRoles((prev) => {
                       const next = new Set(prev)
-                      next.has(role) ? next.delete(role) : next.add(role)
+                      if (!next.delete(role)) next.add(role)
                       return next
                     })
                   }
@@ -282,7 +282,7 @@ export default function NodoDetailScreen() {
               const toggleApp = () =>
                 setExpandedApps((prev) => {
                   const next = new Set(prev)
-                  next.has(i) ? next.delete(i) : next.add(i)
+                  if (!next.delete(i)) next.add(i)
                   return next
                 })
               return (

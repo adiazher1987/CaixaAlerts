@@ -11,7 +11,7 @@ import type {
   UserRole,
 } from '@caixalertas/types'
 import { IncidentModel, type IIncidentDocument } from './incident.model'
-import { NotificationService } from '../notifications/notification.service'
+import type { NotificationService } from '../notifications/notification.service'
 import { AppError } from '../../middleware/errorHandler.middleware'
 import { NodoModel } from '../estructura/estructura.model'
 
@@ -53,7 +53,7 @@ export class IncidentService {
       'incident_created',
       `Nueva incidencia ${dto.severity}`,
       dto.title,
-      { incidentId: incident.id as string, severity: dto.severity },
+      { incidentId: incident._id.toString(), severity: dto.severity },
     )
 
     return incident
@@ -153,7 +153,7 @@ export class IncidentService {
         `Incidencia derivada de ${incident.originGroupId.toString()}`,
         incident.title,
         {
-          incidentId: incident.id as string,
+          incidentId: incident._id.toString(),
           severity: incident.severity,
           escalationLevel: dto.targetLevel,
         },
@@ -209,30 +209,21 @@ export class IncidentService {
   }
 
   async list(filters: IncidentFilters): Promise<PaginatedResult<IIncidentDocument>> {
-    const { page = 1, limit = 20, ...rest } = filters
-    const query: Record<string, unknown> = {}
+    const { page = 1, limit = 20, status, severity, groupId, slaBreached, search } = filters
+    const conditions: Record<string, unknown>[] = []
 
-    if (rest.status)
-      query['status'] = Array.isArray(rest.status) ? { $in: rest.status } : rest.status
-    if (rest.severity)
-      query['severity'] = Array.isArray(rest.severity) ? { $in: rest.severity } : rest.severity
-    if (rest.groupId)
-      query['$or'] = [{ originGroupId: rest.groupId }, { involvedGroupIds: rest.groupId }]
-    if (rest.slaBreached !== undefined) query['slaBreached'] = rest.slaBreached
-    if (rest.dateFrom || rest.dateTo) {
-      query['createdAt'] = {}
-      if (rest.dateFrom)
-        (query['createdAt'] as Record<string, unknown>)['$gte'] = new Date(rest.dateFrom)
-      if (rest.dateTo)
-        (query['createdAt'] as Record<string, unknown>)['$lte'] = new Date(rest.dateTo)
+    if (status) conditions.push({ status: { $in: [status].flat() } })
+    if (severity) conditions.push({ severity: { $in: [severity].flat() } })
+    if (groupId) conditions.push({ $or: [{ originGroupId: groupId }, { involvedGroupIds: groupId }] })
+    if (slaBreached !== undefined) conditions.push({ slaBreached })
+    if (filters.dateFrom) conditions.push({ createdAt: { $gte: new Date(filters.dateFrom) } })
+    if (filters.dateTo) conditions.push({ createdAt: { $lte: new Date(filters.dateTo) } })
+    if (search) {
+      // Se escapa para buscar texto literal: el usuario no puede enviar expresiones regulares
+      const text = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }
+      conditions.push({ $or: [{ title: text }, { description: text }, { application: text }] })
     }
-    if (rest.search) {
-      query['$or'] = [
-        { title: { $regex: rest.search, $options: 'i' } },
-        { description: { $regex: rest.search, $options: 'i' } },
-        { application: { $regex: rest.search, $options: 'i' } },
-      ]
-    }
+    const query = conditions.length > 0 ? { $and: conditions } : {}
 
     const skip = (page - 1) * limit
     const [data, total] = await Promise.all([

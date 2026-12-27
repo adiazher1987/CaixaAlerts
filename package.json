@@ -8,46 +8,37 @@
   ],
   "scripts": {
     "dev:backend": "turbo run dev --filter=backend",
-    "dev:mobile": "turbo run dev --filter=mobile",
+    "dev:mobile": "npm run dev --workspace mobile",
+    "dev:web": "npm run web --workspace mobile",
     "build": "turbo run build",
-    "test": "turbo run test",
-    "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "clean": "turbo run clean && rm -rf node_modules",
-    "android": "expo run:android",
-    "ios": "expo run:ios",
-    "verify": "turbo run typecheck lint test",
-    "verify:bundles": "npm run check:bundle --workspace mobile"
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "verify": "npm run check:secrets && turbo run typecheck lint test",
+    "verify:bundles": "npm run check:bundle --workspace mobile",
+    "format": "prettier --write ."
   },
   "devDependencies": {
-    "@react-native/js-polyfills": "^0.79.6",
-    "@typescript-eslint/eslint-plugin": "^7.0.0",
-    "@typescript-eslint/parser": "^7.0.0",
-    "eslint": "^8.57.0",
-    "metro": "~0.82.5",
-    "metro-config": "~0.82.5",
-    "metro-core": "~0.82.5",
-    "prettier": "^3.2.0",
-    "turbo": "^2.0.0",
-    "typescript": "^5.4.0"
-  },
-  "overrides": {
-    "ajv": "^8.17.1",
-    "eslint": {
-      "ajv": "^6.12.6"
-    },
-    "@eslint/eslintrc": {
-      "ajv": "^6.12.6"
-    }
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.17",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0"
   },
   "packageManager": "npm@10.9.7",
   "engines": {
-    "node": ">=20.0.0",
-    "npm": ">=10.0.0"
+    "node": "^22.18.0 || ^24.3.0",
+    "npm": ">=10.9.0"
   },
-  "dependencies": {
-    "expo": "~53.0.27",
-    "react": "19.0.0",
-    "react-native": "0.79.6"
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "^1.14.7"
+    },
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.27"
+    }
   }
 }

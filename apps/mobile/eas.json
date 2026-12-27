@@ -1,0 +1,18 @@
+{
+  "cli": { "version": ">=16.0.0", "appVersionSource": "remote", "requireCommit": true },
+  "build": {
+    "dev": {
+      "distribution": "internal",
+      "channel": "dev",
+      "environment": "development",
+      "env": { "APP_TARGET": "dev" }
+    },
+    "pro": {
+      "distribution": "store",
+      "channel": "pro",
+      "environment": "production",
+      "autoIncrement": true,
+      "env": { "APP_TARGET": "pro" }
+    }
+  }
+}

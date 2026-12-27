@@ -1,50 +1,54 @@
-import { Router, type NextFunction, type Request, type Response } from 'express'
+import { Router } from 'express'
 import Joi from 'joi'
-import { authenticate } from '../../middleware/auth.middleware'
-import { AppError } from '../../middleware/errorHandler.middleware'
-import { sendNoContent } from '../../utils/responses'
+import type { MarkReadDto, NotificationFilters } from '@caixalertas/types'
+import { authenticate, currentUser } from '../../middleware/auth.middleware'
+import { sendNoContent, sendSuccess } from '../../utils/responses'
+import { objectId, parse } from '../../utils/validation'
+import { sessionService } from '../sessions/session.service'
 import { NotificationService } from './notification.service'
 
 const router = Router()
-const service = new NotificationService()
+const service = new NotificationService(sessionService)
 
-const tokenSchema = Joi.object({
+const listSchema = Joi.object<NotificationFilters>({
+  isRead: Joi.boolean(),
+  type: Joi.string().max(50),
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(100).default(20),
+})
+const markReadSchema = Joi.object<MarkReadDto>({
+  notificationIds: Joi.array().items(objectId()).min(1).max(100).required(),
+})
+const pushTokenSchema = Joi.object<{ token: string }>({
   token: Joi.string().trim().min(1).max(4096).required(),
-  platform: Joi.string().valid('android', 'ios', 'web').required(),
 })
 
 router.use(authenticate)
 
-router.post('/fcm-token', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { error, value } = tokenSchema.validate(req.body)
-    if (error) throw new AppError(400, 'BAD_REQUEST', error.message)
-
-    const userId = req.user?.sub
-    if (!userId) throw new AppError(401, 'UNAUTHORIZED', 'Not authenticated')
-
-    await service.registerFcmToken(userId, value.token)
-    sendNoContent(res)
-  } catch (error) {
-    next(error)
-  }
+router.get('/', async (req, res) => {
+  sendSuccess(res, await service.listForUser(currentUser(req).id, parse(listSchema, req.query)))
 })
 
-router.delete('/fcm-token', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { error, value } = Joi.object({
-      token: Joi.string().trim().min(1).max(4096).required(),
-    }).validate(req.body)
-    if (error) throw new AppError(400, 'BAD_REQUEST', error.message)
+router.get('/unread-count', async (req, res) => {
+  sendSuccess(res, { count: await service.getUnreadCount(currentUser(req).id) })
+})
 
-    const userId = req.user?.sub
-    if (!userId) throw new AppError(401, 'UNAUTHORIZED', 'Not authenticated')
+router.post('/mark-read', async (req, res) => {
+  const { notificationIds } = parse(markReadSchema, req.body)
+  await service.markRead(currentUser(req).id, notificationIds)
+  sendNoContent(res)
+})
 
-    await service.removeFcmToken(userId, value.token)
-    sendNoContent(res)
-  } catch (error) {
-    next(error)
-  }
+router.post('/mark-all-read', async (req, res) => {
+  await service.markAllRead(currentUser(req).id)
+  sendNoContent(res)
+})
+
+// El dispositivo queda ligado a la sesión: al cerrarla deja de recibir avisos
+router.put('/push-token', async (req, res) => {
+  const { token } = parse(pushTokenSchema, req.body)
+  await sessionService.setPushToken(currentUser(req).sessionId, token)
+  sendNoContent(res)
 })
 
 export default router

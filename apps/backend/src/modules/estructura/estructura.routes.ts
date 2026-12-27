@@ -1,31 +1,36 @@
-import { Router, type Request, type Response, type NextFunction } from 'express'
+import { Router } from 'express'
 import { authenticate, authorize } from '../../middleware/auth.middleware'
+import { sendCreated, sendNoContent, sendSuccess } from '../../utils/responses'
+import { idParams, parse } from '../../utils/validation'
 import { EstructuraService } from './estructura.service'
-import { sendSuccess, sendCreated, sendNoContent } from '../../utils/responses'
+import { createNodoSchema, updateNodoSchema } from './estructura.validation'
 
 const router = Router()
 const service = new EstructuraService()
+const canEdit = authorize('superadmin', 'responsable_grupo')
 
 router.use(authenticate)
 
-router.get('/', async (_req: Request, res: Response, next: NextFunction) => {
-  try { sendSuccess(res, await service.getTree()) } catch (e) { next(e) }
+router.get('/', async (_req, res) => {
+  sendSuccess(res, await service.getTree())
 })
 
-router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
-  try { sendSuccess(res, await service.getById(req.params['id'] ?? '')) } catch (e) { next(e) }
+router.get('/:id', async (req, res) => {
+  sendSuccess(res, await service.getById(parse(idParams, req.params).id))
 })
 
-router.post('/', authorize('superadmin', 'responsable_grupo'), async (req: Request, res: Response, next: NextFunction) => {
-  try { sendCreated(res, await service.create(req.body)) } catch (e) { next(e) }
+router.post('/', canEdit, async (req, res) => {
+  sendCreated(res, await service.create(parse(createNodoSchema, req.body)))
 })
 
-router.patch('/:id', authorize('superadmin', 'responsable_grupo'), async (req: Request, res: Response, next: NextFunction) => {
-  try { sendSuccess(res, await service.update(req.params['id'] ?? '', req.body)) } catch (e) { next(e) }
+router.patch('/:id', canEdit, async (req, res) => {
+  const { id } = parse(idParams, req.params)
+  sendSuccess(res, await service.update(id, parse(updateNodoSchema, req.body)))
 })
 
-router.delete('/:id', authorize('superadmin'), async (req: Request, res: Response, next: NextFunction) => {
-  try { await service.delete(req.params['id'] ?? ''); sendNoContent(res) } catch (e) { next(e) }
+router.delete('/:id', authorize('superadmin'), async (req, res) => {
+  await service.delete(parse(idParams, req.params).id)
+  sendNoContent(res)
 })
 
 export default router

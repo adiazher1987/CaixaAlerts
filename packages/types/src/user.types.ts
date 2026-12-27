@@ -24,15 +24,13 @@ export interface User {
   phone?: string
   role: UserRole
   groupId?: string           // Grupo al que pertenece (G8, G9, G10...)
-  fcmTokens: string[]        // Tokens FCM para push notifications
-  biometricEnabled: boolean
   isActive: boolean
   lastLoginAt?: string       // ISO date
   createdAt: string
   updatedAt: string
 }
 
-export interface UserPublic extends Omit<User, 'fcmTokens'> {
+export interface UserPublic extends User {
   isLocked?: boolean
 }
 

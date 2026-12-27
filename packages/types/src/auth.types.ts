@@ -1,43 +1,23 @@
-import type { UserPublic, UserRole } from './user.types'
+import type { UserPublic } from './user.types'
 
-// ─── Login ───────────────────────────────────────────────────────────────────
+// Cliente que abre la sesión. En web el refresh token viaja solo en una cookie HttpOnly.
+export const CLIENT_PLATFORM_HEADER = 'X-Client-Platform'
+export type ClientPlatform = 'web' | 'native'
+
 export interface LoginDto {
   email: string
   password: string
-  fcmToken?: string         // Token FCM del dispositivo para registrarlo al login
 }
 
-export interface LoginResponse {
+export interface SessionTokens {
+  accessToken: string
+  expiresIn: number // Segundos
+  /** Solo en apps nativas, y solo cuando se ha emitido uno nuevo. */
+  refreshToken?: string
+}
+
+export interface LoginResponse extends SessionTokens {
   user: UserPublic
-  accessToken: string
-  refreshToken: string
-  expiresIn: number         // Segundos
-}
-
-// ─── Refresh ──────────────────────────────────────────────────────────────────
-export interface RefreshTokenDto {
-  refreshToken: string
-}
-
-export interface RefreshTokenResponse {
-  accessToken: string
-  expiresIn: number
-}
-
-// ─── JWT Payload ─────────────────────────────────────────────────────────────
-export interface JwtPayload {
-  sub: string               // userId
-  email: string
-  role: UserRole
-  groupId?: string
-  iat: number
-  exp: number
-}
-
-// ─── Cambio de contraseña ─────────────────────────────────────────────────────
-export interface ChangePasswordDto {
-  currentPassword: string
-  newPassword: string
 }
 
 // ─── Respuestas de API genéricas ──────────────────────────────────────────────

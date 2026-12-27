@@ -1,119 +1,105 @@
-import axios, { type AxiosInstance, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
-import type { ApiError } from '@caixalertas/types'
+import axios, {
+  type AxiosAdapter,
+  type AxiosInstance,
+  type InternalAxiosRequestConfig,
+} from 'axios'
+import {
+  CLIENT_PLATFORM_HEADER,
+  type ApiError,
+  type ApiResponse,
+  type ClientPlatform,
+  type SessionTokens,
+} from '@caixalertas/types'
 
 export interface ApiClientConfig {
   baseURL: string
-  timeout?: number
+  /** En web el refresh token va en una cookie HttpOnly que este código no puede leer. */
+  platform: ClientPlatform
   getAccessToken: () => string | null
   getRefreshToken: () => string | null
-  onTokenRefreshed: (accessToken: string) => void
-  onAuthFailure: () => void
+  onTokensRefreshed: (tokens: SessionTokens) => void | Promise<void>
+  /** El servidor ha rechazado la sesión. No se llama por fallos de red. */
+  onSessionExpired: () => void | Promise<void>
+  timeout?: number
+  /** Solo para tests. */
+  adapter?: AxiosAdapter
 }
 
-// Función de espera para peticiones en cola durante el refresh
-let isRefreshing = false
-let failedQueue: Array<{
-  resolve: (token: string) => void
-  reject: (error: unknown) => void
-}> = []
-
-const processQueue = (error: unknown, token: string | null = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error)
-    } else if (token) {
-      prom.resolve(token)
-    }
-  })
-  failedQueue = []
+export interface HttpClient {
+  http: AxiosInstance
+  refreshSession: () => Promise<string>
 }
 
-export const createApiClient = (config: ApiClientConfig): AxiosInstance => {
-  const client = axios.create({
+type RetriableRequest = InternalAxiosRequestConfig & { isRetry?: boolean }
+
+// `/auth/logout` no está: con el token caducado hay que renovar para poder revocar la sesión
+const AUTH_PATHS = ['/auth/login', '/auth/refresh']
+
+const toApiError = (error: unknown): ApiError => {
+  const response = axios.isAxiosError<Partial<ApiError>>(error) ? error.response : undefined
+  return {
+    success: false,
+    error: response?.data.error ?? 'UNKNOWN_ERROR',
+    message: response?.data.message ?? 'No se ha podido conectar con el servidor',
+    statusCode: response?.status ?? 0,
+    ...(response?.data.details ? { details: response.data.details } : {}),
+  }
+}
+
+export const createHttpClient = (config: ApiClientConfig): HttpClient => {
+  const http = axios.create({
     baseURL: config.baseURL,
-    timeout: config.timeout ?? 15000,
-    headers: {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-    },
+    timeout: config.timeout ?? 15_000,
+    withCredentials: config.platform === 'web',
+    headers: { Accept: 'application/json', [CLIENT_PLATFORM_HEADER]: config.platform },
+    paramsSerializer: { indexes: null }, // status=open&status=escalated
+    ...(config.adapter ? { adapter: config.adapter } : {}),
   })
 
-  // ── Request interceptor: añade el token de acceso ─────────────────────────
-  client.interceptors.request.use(
-    (req: InternalAxiosRequestConfig) => {
-      const token = config.getAccessToken()
-      if (token && req.headers) {
-        req.headers.Authorization = `Bearer ${token}`
-      }
-      return req
-    },
-    (error) => Promise.reject(error),
-  )
+  let refreshing: Promise<string> | null = null
 
-  // ── Response interceptor: gestiona refresh automático ─────────────────────
-  client.interceptors.response.use(
-    (response) => response,
-    async (error: unknown) => {
-      if (!axios.isAxiosError(error)) return Promise.reject(error)
+  const requestNewTokens = async (): Promise<string> => {
+    const refreshToken = config.getRefreshToken()
+    const body = config.platform === 'native' ? { refreshToken } : {}
+    const { data } = await http.post<ApiResponse<SessionTokens>>('/auth/refresh', body)
+    if (!data.data) throw new Error('Respuesta de renovación sin datos')
+    await config.onTokensRefreshed(data.data)
+    return data.data.accessToken
+  }
 
-      const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean }
+  /** Las peticiones simultáneas comparten una única renovación. */
+  const refreshSession = (): Promise<string> => {
+    refreshing ??= requestNewTokens().finally(() => {
+      refreshing = null
+    })
+    return refreshing
+  }
 
-      const isAuthEndpoint = originalRequest.url?.includes('/auth/login') || originalRequest.url?.includes('/auth/refresh')
+  http.interceptors.request.use((request) => {
+    const token = config.getAccessToken()
+    if (token) request.headers.set('Authorization', `Bearer ${token}`)
+    return request
+  })
 
-      if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
-        if (isRefreshing) {
-          // Encola la petición hasta que el refresh termine
-          return new Promise<string>((resolve, reject) => {
-            failedQueue.push({ resolve, reject })
-          }).then((token) => {
-            if (originalRequest.headers) {
-              originalRequest.headers['Authorization'] = `Bearer ${token}`
-            }
-            return client(originalRequest)
-          })
-        }
+  http.interceptors.response.use(undefined, async (error: unknown) => {
+    const request = axios.isAxiosError(error) ? (error.config as RetriableRequest) : undefined
+    const status = axios.isAxiosError(error) ? error.response?.status : undefined
+    const canRefresh =
+      request && status === 401 && !request.isRetry && !AUTH_PATHS.includes(request.url ?? '')
 
-        originalRequest._retry = true
-        isRefreshing = true
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- ApiError es el contrato
+    if (!canRefresh) return Promise.reject(toApiError(error))
 
-        const refreshToken = config.getRefreshToken()
-        if (!refreshToken) {
-          config.onAuthFailure()
-          return Promise.reject(error)
-        }
+    try {
+      await refreshSession()
+    } catch (refreshError) {
+      const { statusCode } = refreshError as ApiError
+      if (statusCode === 401 || statusCode === 403) await config.onSessionExpired()
+      throw refreshError
+    }
+    request.isRetry = true
+    return http(request)
+  })
 
-        try {
-          const { data } = await axios.post<{ accessToken: string }>(
-            `${config.baseURL}/auth/refresh`,
-            { refreshToken },
-          )
-          config.onTokenRefreshed(data.accessToken)
-          processQueue(null, data.accessToken)
-          if (originalRequest.headers) {
-            originalRequest.headers['Authorization'] = `Bearer ${data.accessToken}`
-          }
-          return client(originalRequest)
-        } catch (refreshError) {
-          processQueue(refreshError, null)
-          config.onAuthFailure()
-          return Promise.reject(refreshError)
-        } finally {
-          isRefreshing = false
-        }
-      }
-
-      // Normaliza el error para que siempre tenga la forma ApiError
-      const apiError: ApiError = {
-        success: false,
-        error: (error.response?.data as ApiError)?.error ?? 'UNKNOWN_ERROR',
-        message: (error.response?.data as ApiError)?.message ?? 'An unexpected error occurred',
-        statusCode: error.response?.status ?? 0,
-        details: (error.response?.data as ApiError)?.details,
-      }
-
-      return Promise.reject(apiError)
-    },
-  )
-
-  return client
+  return { http, refreshSession }
 }

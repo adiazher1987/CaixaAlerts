@@ -1,6 +1,13 @@
 # Arquitectura de CaixAlertas
 
-Revisado contra el código el 2026-12-26 (Claude y Codex, por separado).
+Revisado contra el código el 2026-12-27. Entornos y despliegue: [entornos.md](entornos.md).
+
+## Para qué existe
+NTT Data tiene varios grupos (G8 Arquitectura, G9 Data, G10 Aplicaciones…) con guardias 24x7 en CaixaBank. La app resuelve dos problemas:
+- No se ve qué llamadas nocturnas ha habido, ni por grupo ni en toda la cuenta.
+- Las guardias de distintos grupos se comunican a través de CaixaBank, no directamente entre ellas.
+
+El login con email y contraseña es provisional: la idea es sustituirlo por el corporativo (OIDC o SAML).
 
 ## Dominio
 El árbol `NodoEstructura` define a quién se avisa:
@@ -29,34 +36,32 @@ Propuestas, pendientes de confirmar:
   duplicarían el árbol. Se adopta la parte útil: guardar en la incidencia una copia de su cadena de escalado.
 - **Cambios de estado atómicos** con un número de versión: si dos personas actúan a la vez, la segunda recibe 409.
 - **Avisos guardados antes de enviarse**, con reintentos y baja de tokens inválidos. El centro de notificaciones es la fuente de verdad, no el push.
-- **Permisos calculados desde la base de datos**, no solo desde el rol del JWT.
+- **Permisos calculados desde la base de datos**: el token solo identifica usuario y sesión. Un cambio de rol o una baja se aplican al momento.
+- **Sesiones revocables**: colección `Session` con el hash del refresh token. Rota en cada uso; reutilizar uno antiguo cierra la sesión.
+  El token push cuelga de la sesión: al salir, el dispositivo deja de recibir avisos.
+- **Roles**: cada uno gestiona solo roles inferiores al suyo (`user.policy.ts`); solo `superadmin` gestiona todos.
+- **Variantes en compilación**: Metro cambia `EnvironmentGate` por `EnvironmentGate.locked` fuera de `dev`, así el selector no llega a la app.
+- **Sin biometría ni actualizaciones OTA** por ahora: la biometría anterior guardaba la contraseña y no llegaba a activarse.
 
 ## Defectos conocidos
 Quita cada línea al corregirla.
 
 **Bloquean el uso**
 - Nadie recibe avisos: `notifyActiveGuardia` busca turnos (`Guardia`) que ninguna ruta crea; no consulta el árbol.
-- La renovación de sesión lee `data.accessToken`, pero la respuesta es `data.data.accessToken` (`packages/api-client/src/client.ts`).
 - El escalado omite al responsable de guardia y permite saltar niveles; cualquier rol operativo actúa sobre cualquier incidencia.
-- Sin backend: listado y lectura de notificaciones, informes, grupos, turnos, cierre y cambio de contraseña.
+- Sin backend: informes, grupos, turnos, cierre y cambio de contraseña por el propio usuario.
 - Resolver usa `Alert.prompt`: solo funciona en iOS. Comentar no tiene pantalla.
 - `checkSlaBreaches` no se ejecuta nunca. En web no hay push.
 
 **Seguridad**
-- `responsable_grupo` puede asignar `superadmin`; usuarios y estructura no validan la entrada ni el ámbito.
 - `responsable_grupo` sin `groupId` ve a todos los usuarios, y ninguna pantalla asigna `groupId`.
-- `acknowledge` permite que `incidentId` del cuerpo sustituya al de la URL.
-- Filtros de incidencias sin validar; `search` llega como expresión regular y anula el filtro de grupo.
-- Los refresh tokens no se revocan. Cerrar sesión no borra el token push del dispositivo.
-- En web los tokens están en `localStorage`. Los logs incluyen emails y tokens FCM.
-- `.env.development`, `.env.staging` y `.env.production` están en git.
-- La versión release de Android se firma con la clave de depuración.
+- `responsable_grupo` puede editar cualquier nodo de la estructura, también de otros grupos.
+- La derivación acepta cualquier guardia como destino, y los cambios de estado simultáneos no se controlan (plan, fase 2).
+- Los `.env.*` antiguos siguen en el historial de git: hay que rotar los valores que sean reales.
 
 ## Plataformas
-| | Empaqueta | Falta para usarla |
-|---|---|---|
-| Web | Sí | Push web, sesión más segura |
-| Android | Sí | JDK 17, `ANDROID_HOME`, `google-services.json`, firma propia |
-| iOS | Sí | Xcode completo, `GoogleService-Info.plist`, cuenta Apple y clave APNs |
-
-`app.config.ts` también cita `assets/notification.wav`, que no existe en el repo.
+| | Compila | Probada | Falta para publicarla |
+|---|---|---|---|
+| Web | Sí | Login, sesión, usuarios y salida en Chrome, en local | Dominios reales y push web |
+| Android | Paquete JS | No | JDK 17, `ANDROID_HOME`, ficheros de Firebase, firma |
+| iOS | Paquete JS | No | Xcode 26.4 o posterior, ficheros de Firebase, cuenta Apple y clave APNs |

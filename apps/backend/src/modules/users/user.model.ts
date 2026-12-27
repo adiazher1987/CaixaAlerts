@@ -11,8 +11,6 @@ export interface IUserDocument extends Document {
   phone?: string
   role: UserRole
   groupId?: mongoose.Types.ObjectId
-  fcmTokens: string[]
-  biometricEnabled: boolean
   isActive: boolean
   loginAttempts: number
   lockedUntil?: Date
@@ -34,7 +32,6 @@ const userSchema = new Schema<IUserDocument>(
       unique: true,
       lowercase: true,
       trim: true,
-      index: true,
     },
     passwordHash: { type: String, required: true, select: false },
     name: { type: String, required: true, trim: true },
@@ -45,9 +42,7 @@ const userSchema = new Schema<IUserDocument>(
       required: true,
       default: 'miembro_guardia',
     },
-    groupId: { type: Schema.Types.ObjectId, ref: 'Group' },
-    fcmTokens: { type: [String], default: [], select: false },
-    biometricEnabled: { type: Boolean, default: false },
+    groupId: { type: Schema.Types.ObjectId, ref: 'NodoEstructura' },
     isActive: { type: Boolean, default: true, index: true },
     loginAttempts: { type: Number, default: 0 },
     lockedUntil: { type: Date },
@@ -62,7 +57,6 @@ const userSchema = new Schema<IUserDocument>(
         delete ret['_id']
         delete ret['__v']
         delete ret['passwordHash']
-        delete ret['fcmTokens']
         ret['isLocked'] = ret['lockedUntil'] ? new Date(ret['lockedUntil'] as Date) > new Date() : false
         delete ret['loginAttempts']
         delete ret['lockedUntil']
@@ -73,38 +67,46 @@ const userSchema = new Schema<IUserDocument>(
 )
 
 // ── Métodos de instancia ──────────────────────────────────────────────────────
-userSchema.methods['comparePassword'] = async function (candidate: string): Promise<boolean> {
-  return bcrypt.compare(candidate, this.passwordHash as string)
+userSchema.methods['comparePassword'] = function (
+  this: IUserDocument,
+  candidate: string,
+): Promise<boolean> {
+  return bcrypt.compare(candidate, this.passwordHash)
 }
 
-userSchema.methods['isLocked'] = function (): boolean {
-  if (!this.lockedUntil) return false
-  return (this.lockedUntil as Date) > new Date()
+userSchema.methods['isLocked'] = function (this: IUserDocument): boolean {
+  return this.lockedUntil !== undefined && this.lockedUntil > new Date()
 }
 
-userSchema.methods['incrementLoginAttempts'] = async function (): Promise<void> {
-  const attempts = (this.loginAttempts as number) + 1
-  const update: Partial<IUserDocument> = { loginAttempts: attempts }
-  if (attempts >= config.auth.maxLoginAttempts) {
-    const lockUntil = new Date()
-    lockUntil.setMinutes(lockUntil.getMinutes() + config.auth.lockDurationMinutes)
-    update.lockedUntil = lockUntil
+userSchema.methods['incrementLoginAttempts'] = async function (this: IUserDocument): Promise<void> {
+  // Un bloqueo ya cumplido reinicia la cuenta
+  if (this.lockedUntil) {
+    await this.updateOne({ $unset: { lockedUntil: 1 }, $set: { loginAttempts: 1 } })
+    return
   }
-  await (this as IUserDocument).updateOne(update)
+  // $inc es atómico: varios intentos simultáneos cuentan todos
+  const updated = await UserModel.findByIdAndUpdate(
+    this._id,
+    { $inc: { loginAttempts: 1 } },
+    { returnDocument: 'after' },
+  )
+  if (updated && updated.loginAttempts >= config.auth.maxLoginAttempts) {
+    const lockedUntil = new Date(Date.now() + config.auth.lockDurationMinutes * 60_000)
+    await updated.updateOne({ $set: { lockedUntil } })
+  }
 }
 
-userSchema.methods['resetLoginAttempts'] = async function (): Promise<void> {
-  await (this as IUserDocument).updateOne({
+userSchema.methods['resetLoginAttempts'] = async function (this: IUserDocument): Promise<void> {
+  await this.updateOne({
     $unset: { lockedUntil: 1 },
     $set: { loginAttempts: 0, lastLoginAt: new Date() },
   })
 }
 
 // ── Hook: hashea la contraseña antes de guardar ───────────────────────────────
-userSchema.pre('save', async function (next) {
-  if (!this.isModified('passwordHash')) return next()
+userSchema.pre('save', async function () {
+  if (!this.isModified('passwordHash')) return
   this.passwordHash = await bcrypt.hash(this.passwordHash, config.auth.bcryptRounds)
-  next()
 })
 
 export const UserModel: Model<IUserDocument> = mongoose.model<IUserDocument>('User', userSchema)

@@ -2,7 +2,9 @@
   "$schema": "https://turbo.build/schema.json",
   "globalEnv": [
     "NODE_ENV",
-    "APP_ENV"
+    "APP_ENV",
+    "APP_TARGET",
+    "APP_LOCAL_API_URL"
   ],
   "tasks": {
     "build": {
@@ -26,9 +28,7 @@
       "dependsOn": [
         "^build"
       ],
-      "outputs": [
-        "coverage/**"
-      ]
+      "outputs": []
     },
     "lint": {
       "outputs": []
@@ -38,9 +38,10 @@
         "^build"
       ],
       "outputs": []
-    },
-    "clean": {
-      "cache": false
     }
-  }
+  },
+  "globalDependencies": [
+    "eslint.config.mjs",
+    "tsconfig.base.json"
+  ]
 }

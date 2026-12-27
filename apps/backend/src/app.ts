@@ -1,75 +1,60 @@
+import compression from 'compression'
+import cors from 'cors'
 import express from 'express'
 import helmet from 'helmet'
-import cors from 'cors'
-import compression from 'compression'
-import morgan from 'morgan'
+import mongoose from 'mongoose'
+import { CLIENT_PLATFORM_HEADER } from '@caixalertas/types'
 import { config } from './config'
-import { logger } from './utils/logger'
-import { globalRateLimiter } from './middleware/rateLimiter.middleware'
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.middleware'
-
-// Rutas
+import { globalRateLimiter } from './middleware/rateLimiter.middleware'
+import { requestLogger } from './middleware/requestLogger.middleware'
 import authRoutes from './modules/auth/auth.routes'
-import incidentRoutes from './modules/incidents/incident.routes'
-import userRoutes from './modules/users/user.routes'
 import estructuraRoutes from './modules/estructura/estructura.routes'
+import incidentRoutes from './modules/incidents/incident.routes'
 import notificationRoutes from './modules/notifications/notification.routes'
+import userRoutes from './modules/users/user.routes'
 
 const app = express()
 
-// ── Seguridad ─────────────────────────────────────────────────────────────────
-app.use(
-  helmet({
-    contentSecurityPolicy: config.isProd,
-    crossOriginEmbedderPolicy: config.isProd,
-  }),
-)
+// Número exacto de proxies delante: confiar en todos permitiría falsear la IP
+app.set('trust proxy', config.server.trustProxyHops)
 
+app.use(requestLogger)
+app.use(helmet())
 app.use(
   cors({
-    origin: (origin, callback) => {
-      if (!origin || config.cors.origins.includes(origin)) {
-        callback(null, true)
-      } else {
-        callback(new Error(`CORS: Origin ${origin} not allowed`))
-      }
-    },
+    origin: [...config.cors.origins],
     credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    allowedHeaders: ['Content-Type', 'Authorization', CLIENT_PLATFORM_HEADER],
+    maxAge: 600,
   }),
 )
 
-// ── Parsing y compresión ──────────────────────────────────────────────────────
-app.use(express.json({ limit: '1mb' }))
-app.use(express.urlencoded({ extended: true, limit: '1mb' }))
-app.use(compression())
-
-// ── Logging HTTP ──────────────────────────────────────────────────────────────
-app.use(
-  morgan(config.isDev ? 'dev' : 'combined', {
-    stream: { write: (msg) => logger.http(msg.trim()) },
-  }),
-)
-
-// ── Rate limiting global ──────────────────────────────────────────────────────
-app.use(globalRateLimiter)
-
-// ── Healthcheck ───────────────────────────────────────────────────────────────
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', env: config.env, timestamp: new Date().toISOString() })
+  res.json({ status: 'ok', env: config.env })
+})
+app.get('/ready', (_req, res) => {
+  const isReady = mongoose.connection.readyState === mongoose.ConnectionStates.connected
+  res.status(isReady ? 200 : 503).json({ status: isReady ? 'ok' : 'unavailable' })
 })
 
-// ── API Routes ────────────────────────────────────────────────────────────────
-const apiPrefix = config.server.apiPrefix
+app.use(globalRateLimiter)
+app.use(express.json({ limit: '100kb' }))
+app.use(compression())
 
-app.use(`${apiPrefix}/auth`, authRoutes)
-app.use(`${apiPrefix}/incidents`, incidentRoutes)
-app.use(`${apiPrefix}/users`, userRoutes)
-app.use(`${apiPrefix}/estructura`, estructuraRoutes)
-app.use(`${apiPrefix}/notifications`, notificationRoutes)
+const api = express.Router()
+api.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store')
+  next()
+})
+api.use('/auth', authRoutes)
+api.use('/incidents', incidentRoutes)
+api.use('/users', userRoutes)
+api.use('/estructura', estructuraRoutes)
+api.use('/notifications', notificationRoutes)
+app.use(config.server.apiPrefix, api)
 
-// ── Error handling (debe ir al final) ────────────────────────────────────────
 app.use(notFoundHandler)
 app.use(errorHandler)
 

@@ -25,7 +25,7 @@ export class EstructuraService {
   }
 
   async update(id: string, dto: UpdateNodoDto) {
-    const nodo = await NodoModel.findByIdAndUpdate(id, dto, { new: true, runValidators: true })
+    const nodo = await NodoModel.findByIdAndUpdate(id, dto, { returnDocument: 'after', runValidators: true })
     if (!nodo) throw new AppError(404, 'NOT_FOUND', 'Nodo no encontrado')
     return nodo.toJSON()
   }

@@ -9,12 +9,14 @@ build/
 .expo/
 *.tsbuildinfo
 
-# Environment files — NEVER commit real secrets
+# Secretos: ningún fichero de entorno se versiona, salvo el ejemplo sin valores
 .env
-.env.local
-.env.development.local
-.env.staging.local
-.env.production.local
+.env.*
+!.env.example
+.secrets/
+
+# Preferencias personales de agentes
+.claude/settings.local.json
 
 # Logs
 logs/
@@ -44,14 +46,9 @@ coverage/
 web-build/
 expo-env.d.ts
 
-# Android
-apps/mobile/android/.gradle/
-apps/mobile/android/app/build/
-apps/mobile/android/local.properties
-
-# iOS
-apps/mobile/ios/Pods/
-apps/mobile/ios/build/
+# Proyectos nativos: los genera Expo a partir de app.config.ts
+apps/mobile/android/
+apps/mobile/ios/
 
 # Firebase
 google-services.json
@@ -61,3 +58,9 @@ GoogleService-Info.plist
 *.pem
 *.key
 *.cert
+
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+*service-account*.json

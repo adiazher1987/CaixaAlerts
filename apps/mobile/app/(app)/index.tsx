@@ -1,4 +1,3 @@
-import React from 'react'
 import { View, Text, ScrollView, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '../../src/stores/auth.store'

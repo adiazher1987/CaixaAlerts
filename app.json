@@ -1,8 +1,0 @@
-{
-  "android": {
-    "package": "com.anonymous.caixalertas"
-  },
-  "ios": {
-    "bundleIdentifier": "com.anonymous.caixalertas"
-  }
-}

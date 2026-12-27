@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   ActivityIndicator,
   ScrollView,
@@ -53,7 +53,7 @@ export default function CreateIncidentScreen() {
         (nodo.responsables ?? []).includes(user?.id ?? '')
       )
     })
-  }, [nodos, user?.id, user?.role])
+  }, [nodos, user?.id, user?.groupId, user?.role])
   const guardia = guardias.find((nodo) => nodo.id === guardiaId)
   const applications = guardia?.aplicaciones ?? []
 

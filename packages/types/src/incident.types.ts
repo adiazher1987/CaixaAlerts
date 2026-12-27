@@ -1,15 +1,7 @@
 import type { UserPublic } from './user.types'
-import type { Group } from './group.types'
 
 // ─── Severidad ───────────────────────────────────────────────────────────────
 export type IncidentSeverity = 'P1' | 'P2' | 'P3' | 'P4'
-
-export const SEVERITY_LABEL: Record<IncidentSeverity, string> = {
-  P1: 'Crítico',
-  P2: 'Alto',
-  P3: 'Medio',
-  P4: 'Bajo',
-}
 
 // SLA en minutos por severidad
 export const SEVERITY_SLA_MINUTES: Record<IncidentSeverity, number> = {
@@ -17,14 +9,6 @@ export const SEVERITY_SLA_MINUTES: Record<IncidentSeverity, number> = {
   P2: 480, // 8h
   P3: 1440, // 24h
   P4: 4320, // 72h
-}
-
-// Tiempo máximo de espera por nivel antes de auto-escalar (minutos)
-export const SEVERITY_ESCALATION_TIMEOUT: Record<IncidentSeverity, number> = {
-  P1: 10,
-  P2: 30,
-  P3: 60,
-  P4: 120,
 }
 
 // ─── Estado ──────────────────────────────────────────────────────────────────
@@ -38,15 +22,6 @@ export type IncidentStatus =
 
 // ─── Niveles de escalado ─────────────────────────────────────────────────────
 export type EscalationLevel = 1 | 2 | 3 | 4 | 5 | 6
-
-export const ESCALATION_LEVEL_LABEL: Record<EscalationLevel, string> = {
-  1: 'Guardia activa',
-  2: 'Responsable de guardia',
-  3: 'Responsable de grupo',
-  4: 'Responsable de cliente',
-  5: 'Responsable de cuenta',
-  6: 'CEO / Dirección',
-}
 
 // ─── Evento del timeline ─────────────────────────────────────────────────────
 export type TimelineEventType =
@@ -100,8 +75,6 @@ export interface Incident {
 }
 
 export interface IncidentWithRelations extends Incident {
-  originGroup: Group
-  involvedGroups: Group[]
   createdBy: UserPublic
   acknowledgedBy?: UserPublic
   resolvedBy?: UserPublic

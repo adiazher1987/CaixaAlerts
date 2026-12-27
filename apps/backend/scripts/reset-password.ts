@@ -1,51 +1,34 @@
-#!/usr/bin/env npx ts-node
 /**
- * Resetea la contraseña de un usuario directamente en la BD.
- * Uso: npx ts-node scripts/reset-password.ts <email> <nueva-contraseña>
+ * Cambia la contraseña de un usuario y cierra todas sus sesiones.
+ * Uso: npm run user:password --workspace backend -- <email>
+ * La contraseña se pide por teclado: como argumento quedaría en el historial de la consola.
  */
 import mongoose from 'mongoose'
-import bcrypt from 'bcryptjs'
-import path from 'path'
-import dotenv from 'dotenv'
+import { config } from '../src/config'
+import { sessionService } from '../src/modules/sessions/session.service'
+import { UserModel } from '../src/modules/users/user.model'
+import { askNewPassword } from './askNewPassword'
 
-dotenv.config({ path: path.resolve(__dirname, '../.env.development') })
+const main = async (): Promise<void> => {
+  const email = process.argv[2]?.toLowerCase()
+  if (!email) throw new Error('Falta el email')
 
-const [, , email, newPassword] = process.argv
+  const password = await askNewPassword()
 
-if (!email || !newPassword) {
-  console.error('Uso: npx ts-node scripts/reset-password.ts <email> <nueva-contraseña>')
-  process.exit(1)
-}
-
-if (newPassword.length < 8) {
-  console.error('La contraseña debe tener al menos 8 caracteres')
-  process.exit(1)
-}
-
-async function main() {
-  await mongoose.connect(process.env['MONGODB_URI']!)
-
-  const passwordHash = await bcrypt.hash(newPassword, 12)
-  const result = await mongoose.connection.db!
-    .collection('users')
-    .updateOne(
-      { email: email.toLowerCase() },
-      {
-        $set: { passwordHash, loginAttempts: 0 },
-        $unset: { lockedUntil: '' },
-      },
-    )
-
-  if (result.matchedCount === 0) {
-    console.error(`No se encontró ningún usuario con email: ${email}`)
-    process.exit(1)
+  await mongoose.connect(config.db.uri, { dbName: config.db.name })
+  try {
+    const user = await UserModel.findOne({ email })
+    if (!user) throw new Error('No existe ese usuario')
+    user.set({ passwordHash: password, loginAttempts: 0, lockedUntil: undefined })
+    await user.save()
+    await sessionService.revokeAllForUser(user.id)
+    console.warn('Contraseña actualizada y sesiones cerradas')
+  } finally {
+    await mongoose.disconnect()
   }
-
-  console.log(`✓ Contraseña actualizada para ${email}`)
-  await mongoose.disconnect()
 }
 
-main().catch((err) => {
-  console.error('Error:', err)
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : 'Error desconocido')
   process.exit(1)
 })

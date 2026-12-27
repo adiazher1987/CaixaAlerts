@@ -1,84 +1,69 @@
-import type { LoginDto, LoginResponse, RefreshTokenResponse, UserPublic } from '@caixalertas/types'
-import { UserModel } from '../users/user.model'
-import { signAccessToken, signRefreshToken, verifyRefreshToken, getAccessTokenTtlSeconds } from '../../utils/jwt'
+import bcrypt from 'bcryptjs'
+import type { LoginDto, LoginResponse, SessionTokens, UserPublic } from '@caixalertas/types'
+import { config } from '../../config'
 import { AppError } from '../../middleware/errorHandler.middleware'
 import { logger } from '../../utils/logger'
+import { signAccessToken } from '../../utils/jwt'
+import type { SessionService } from '../sessions/session.service'
+import { UserModel } from '../users/user.model'
+
+// Se compara también cuando el usuario no existe, para que el tiempo de respuesta no lo delate
+const dummyHash = bcrypt.hash('usuario-inexistente', config.auth.bcryptRounds)
+
+const invalidCredentials = () =>
+  new AppError(401, 'UNAUTHORIZED', 'Credenciales incorrectas o cuenta bloqueada temporalmente')
 
 export class AuthService {
-  async login(dto: LoginDto, fcmToken?: string): Promise<LoginResponse> {
-    const user = await UserModel.findOne({ email: dto.email.toLowerCase() })
-      .select('+passwordHash +fcmTokens')
+  constructor(private readonly sessions: SessionService) {}
 
-    if (!user || !user.isActive) {
-      throw new AppError(401, 'UNAUTHORIZED', 'Email o contraseña incorrectos')
+  async login(dto: LoginDto): Promise<LoginResponse> {
+    const user = await UserModel.findOne({ email: dto.email }).select('+passwordHash')
+    if (!user || !user.isActive || user.isLocked()) {
+      await bcrypt.compare(dto.password, await dummyHash)
+      throw invalidCredentials()
     }
-
-    if (user.isLocked()) {
-      throw new AppError(401, 'ACCOUNT_LOCKED', 'Cuenta bloqueada temporalmente. Inténtalo más tarde.')
-    }
-
-    const isValid = await user.comparePassword(dto.password)
-    if (!isValid) {
+    if (!(await user.comparePassword(dto.password))) {
       await user.incrementLoginAttempts()
-      logger.warn(`Failed login attempt for ${dto.email}`)
-      throw new AppError(401, 'UNAUTHORIZED', 'Email o contraseña incorrectos')
+      logger.warn('Intento de acceso fallido', { userId: user.id })
+      throw invalidCredentials()
     }
-
     await user.resetLoginAttempts()
 
-    if (fcmToken && !user.fcmTokens.includes(fcmToken)) {
-      user.fcmTokens.push(fcmToken)
-      await user.save()
-    }
-
-    const accessToken = signAccessToken({
-      id: user.id as string,
-      email: user.email,
-      role: user.role,
-      groupId: user.groupId?.toString(),
-    })
-    const refreshToken = signRefreshToken(user.id as string)
-
+    const userId = user.id
+    const { sessionId, refreshToken } = await this.sessions.create(userId)
     return {
       user: user.toJSON() as unknown as UserPublic,
-      accessToken,
+      ...this.accessToken(userId, sessionId),
       refreshToken,
-      expiresIn: getAccessTokenTtlSeconds(),
     }
   }
 
-  async refresh(refreshToken: string): Promise<RefreshTokenResponse> {
-    let payload: { sub: string }
-    try {
-      payload = verifyRefreshToken(refreshToken)
-    } catch {
-      throw new AppError(401, 'UNAUTHORIZED', 'Invalid or expired refresh token')
+  async refresh(refreshToken: string): Promise<SessionTokens> {
+    const session = await this.sessions.rotate(refreshToken)
+    if (!(await UserModel.exists({ _id: session.userId, isActive: true }))) {
+      await this.sessions.revokeAllForUser(session.userId)
+      throw new AppError(401, 'UNAUTHORIZED', 'Sesión no válida o caducada')
     }
-
-    const user = await UserModel.findById(payload.sub)
-    if (!user || !user.isActive) {
-      throw new AppError(401, 'UNAUTHORIZED', 'User not found or inactive')
+    return {
+      ...this.accessToken(session.userId, session.sessionId),
+      ...(session.refreshToken ? { refreshToken: session.refreshToken } : {}),
     }
-
-    const accessToken = signAccessToken({
-      id: user.id as string,
-      email: user.email,
-      role: user.role,
-      groupId: user.groupId?.toString(),
-    })
-
-    return { accessToken, expiresIn: getAccessTokenTtlSeconds() }
   }
 
-  async logout(userId: string, fcmToken?: string): Promise<void> {
-    if (fcmToken) {
-      await UserModel.updateOne({ _id: userId }, { $pull: { fcmTokens: fcmToken } })
-    }
+  async logout(sessionId: string): Promise<void> {
+    await this.sessions.revoke(sessionId)
   }
 
   async getProfile(userId: string) {
     const user = await UserModel.findById(userId)
-    if (!user) throw new AppError(404, 'NOT_FOUND', 'User not found')
+    if (!user) throw new AppError(404, 'NOT_FOUND', 'Usuario no encontrado')
     return user.toJSON()
+  }
+
+  private accessToken(userId: string, sessionId: string) {
+    return {
+      accessToken: signAccessToken({ userId, sessionId }),
+      expiresIn: config.auth.accessTokenSeconds,
+    }
   }
 }

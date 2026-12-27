@@ -30,23 +30,5 @@ export const sendError = (
   return res.status(statusCode).json(body)
 }
 
-export const sendBadRequest = (
-  res: Response,
-  message: string,
-  details?: Record<string, string[]>,
-): Response => sendError(res, 'BAD_REQUEST', message, 400, details)
-
-export const sendUnauthorized = (res: Response, message = 'Unauthorized'): Response =>
-  sendError(res, 'UNAUTHORIZED', message, 401)
-
-export const sendForbidden = (res: Response, message = 'Forbidden'): Response =>
-  sendError(res, 'FORBIDDEN', message, 403)
-
-export const sendNotFound = (res: Response, resource = 'Resource'): Response =>
-  sendError(res, 'NOT_FOUND', `${resource} not found`, 404)
-
-export const sendConflict = (res: Response, message: string): Response =>
-  sendError(res, 'CONFLICT', message, 409)
-
 export const sendInternalError = (res: Response, message = 'Internal server error'): Response =>
   sendError(res, 'INTERNAL_SERVER_ERROR', message, 500)

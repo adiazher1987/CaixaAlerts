@@ -28,13 +28,6 @@ export const createNotificationEndpoints = (client: AxiosInstance) => ({
       .get<ApiResponse<{ count: number }>>('/notifications/unread-count')
       .then((r) => r.data),
 
-  registerFcmToken: (token: string, platform: 'ios' | 'android' | 'web') =>
-    client
-      .post<ApiResponse>('/notifications/fcm-token', { token, platform })
-      .then((r) => r.data),
-
-  removeFcmToken: (token: string) =>
-    client
-      .delete<ApiResponse>('/notifications/fcm-token', { data: { token } })
-      .then((r) => r.data),
+  registerPushToken: (token: string) =>
+    client.put<undefined>('/notifications/push-token', { token }).then(() => undefined),
 })

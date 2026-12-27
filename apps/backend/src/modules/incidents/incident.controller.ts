@@ -1,114 +1,60 @@
-import type { Request, Response, NextFunction } from 'express'
-import type { IncidentFilters } from '@caixalertas/types'
-import { IncidentService } from './incident.service'
-import { sendSuccess, sendCreated } from '../../utils/responses'
-import { validateCreateIncident, validateEscalate, validateResolve } from './incident.validation'
-import { AppError } from '../../middleware/errorHandler.middleware'
+import type { Request, Response } from 'express'
+import { currentUser } from '../../middleware/auth.middleware'
+import { sendCreated, sendSuccess } from '../../utils/responses'
+import { idParams, parse } from '../../utils/validation'
+import type { IncidentService } from './incident.service'
+import {
+  acknowledgeSchema,
+  commentSchema,
+  createIncidentSchema,
+  escalateSchema,
+  listIncidentsSchema,
+  resolveSchema,
+} from './incident.validation'
+
+const incidentId = (req: Request): string => parse(idParams, req.params).id
 
 export class IncidentController {
   constructor(private readonly service: IncidentService) {}
 
-  list = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const filters = req.query as unknown as IncidentFilters
-      const result = await this.service.list(filters)
-      sendSuccess(res, result)
-    } catch (err) {
-      next(err)
-    }
+  list = async (req: Request, res: Response): Promise<void> => {
+    sendSuccess(res, await this.service.list(parse(listIncidentsSchema, req.query)))
   }
 
-  getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const incident = await this.service.getById(req.params['id'] ?? '')
-      sendSuccess(res, incident)
-    } catch (err) {
-      next(err)
-    }
+  getById = async (req: Request, res: Response): Promise<void> => {
+    sendSuccess(res, await this.service.getById(incidentId(req)))
   }
 
-  create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const { error, value } = validateCreateIncident(req.body)
-      if (error) throw new AppError(400, 'BAD_REQUEST', error.message)
-
-      const user = req.user
-      if (!user) throw new AppError(401, 'UNAUTHORIZED', 'Not authenticated')
-
-      const incident = await this.service.create(
-        value,
-        user.sub,
-        user.email,
-        user.role,
-        user.groupId,
-      )
-      sendCreated(res, incident, 'Incident created successfully')
-    } catch (err) {
-      next(err)
-    }
+  create = async (req: Request, res: Response): Promise<void> => {
+    const user = currentUser(req)
+    const dto = parse(createIncidentSchema, req.body)
+    sendCreated(
+      res,
+      await this.service.create(dto, user.id, user.name, user.role, user.groupId),
+    )
   }
 
-  acknowledge = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const user = req.user
-      if (!user) throw new AppError(401, 'UNAUTHORIZED', 'Not authenticated')
-      const incident = await this.service.acknowledge(
-        { incidentId: req.params['id'] ?? '', ...req.body },
-        user.sub,
-        user.email,
-      )
-      sendSuccess(res, incident)
-    } catch (err) {
-      next(err)
-    }
+  acknowledge = async (req: Request, res: Response): Promise<void> => {
+    const user = currentUser(req)
+    const dto = { ...parse(acknowledgeSchema, req.body), incidentId: incidentId(req) }
+    sendSuccess(res, await this.service.acknowledge(dto, user.id, user.name))
   }
 
-  escalate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const { error, value } = validateEscalate(req.body)
-      if (error) throw new AppError(400, 'BAD_REQUEST', error.message)
-      const user = req.user
-      if (!user) throw new AppError(401, 'UNAUTHORIZED', 'Not authenticated')
-      const incident = await this.service.escalate(
-        { incidentId: req.params['id'] ?? '', ...value },
-        user.sub,
-        user.email,
-      )
-      sendSuccess(res, incident)
-    } catch (err) {
-      next(err)
-    }
+  escalate = async (req: Request, res: Response): Promise<void> => {
+    const user = currentUser(req)
+    const dto = { ...parse(escalateSchema, req.body), incidentId: incidentId(req) }
+    sendSuccess(res, await this.service.escalate(dto, user.id, user.name))
   }
 
-  resolve = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const { error, value } = validateResolve(req.body)
-      if (error) throw new AppError(400, 'BAD_REQUEST', error.message)
-      const user = req.user
-      if (!user) throw new AppError(401, 'UNAUTHORIZED', 'Not authenticated')
-      const incident = await this.service.resolve(
-        { incidentId: req.params['id'] ?? '', ...value },
-        user.sub,
-        user.email,
-      )
-      sendSuccess(res, incident)
-    } catch (err) {
-      next(err)
-    }
+  resolve = async (req: Request, res: Response): Promise<void> => {
+    const user = currentUser(req)
+    const dto = { ...parse(resolveSchema, req.body), incidentId: incidentId(req) }
+    sendSuccess(res, await this.service.resolve(dto, user.id, user.name))
   }
 
-  addComment = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const user = req.user
-      if (!user) throw new AppError(401, 'UNAUTHORIZED', 'Not authenticated')
-      const incident = await this.service.addComment(
-        { incidentId: req.params['id'] ?? '', message: req.body.message },
-        user.sub,
-        user.email,
-      )
-      sendSuccess(res, incident)
-    } catch (err) {
-      next(err)
-    }
+  addComment = async (req: Request, res: Response): Promise<void> => {
+    const user = currentUser(req)
+    const dto = { ...parse(commentSchema, req.body), incidentId: incidentId(req) }
+    sendSuccess(res, await this.service.addComment(dto, user.id, user.name))
   }
 }

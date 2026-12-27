@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import { useState } from 'react'
 import {
   View,
   Text,
@@ -14,14 +14,11 @@ import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useAuthStore } from '../../src/stores/auth.store'
-import { useBiometrics } from '../../src/hooks/useBiometrics'
-import {
-  registerForPushNotifications,
-  registerTokenWithBackend,
-} from '../../src/services/notifications.service'
+import { EnvironmentSwitcher } from '../../src/features/environment/EnvironmentGate'
+import { registerPushDevice } from '../../src/services/notifications.service'
 
 const loginSchema = z.object({
-  email: z.string().email(),
+  email: z.email(),
   password: z.string().min(1),
 })
 type LoginForm = z.infer<typeof loginSchema>
@@ -29,8 +26,6 @@ type LoginForm = z.infer<typeof loginSchema>
 export default function LoginScreen() {
   const { t } = useTranslation('auth')
   const { login } = useAuthStore()
-  const { isAvailable, isEnrolled, isEnabled, biometricType, getCredentials } =
-    useBiometrics()
   const [isLoading, setIsLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -42,35 +37,13 @@ export default function LoginScreen() {
     resolver: zodResolver(loginSchema),
   })
 
-  // Intenta login biométrico automáticamente al abrir si está configurado
-  useEffect(() => {
-    if (isAvailable && isEnrolled && isEnabled) {
-      void handleBiometricLogin()
-    }
-  }, [isAvailable, isEnrolled, isEnabled])
-
-  const handleBiometricLogin = async () => {
-    const credentials = await getCredentials()
-    if (!credentials) return
-    await performLogin(credentials.email, credentials.password)
-  }
-
   const performLogin = async (email: string, password: string) => {
     setIsLoading(true)
     setErrorMsg(null)
     try {
-      let fcmToken: string | null = null
-      try {
-        fcmToken = await registerForPushNotifications()
-      } catch (pushError) {
-        console.warn('No se ha podido registrar el dispositivo para push', pushError)
-      }
-      await login(email, password, fcmToken ?? undefined)
-      if (fcmToken) {
-        await registerTokenWithBackend(fcmToken).catch((pushError) => {
-          console.warn('No se ha podido guardar el token push', pushError)
-        })
-      }
+      await login(email, password)
+      // Entrar no depende de los avisos: el permiso se puede dar más tarde
+      registerPushDevice().catch(() => console.warn('No se han podido activar los avisos'))
     } catch (err: unknown) {
       const apiErr = err as { message?: string }
       setErrorMsg(apiErr?.message ?? 'Credenciales incorrectas')
@@ -161,7 +134,7 @@ export default function LoginScreen() {
 
           <TouchableOpacity
             style={[styles.button, isLoading && styles.buttonDisabled]}
-            onPress={handleSubmit(onSubmit)}
+            onPress={() => void handleSubmit(onSubmit)()}
             disabled={isLoading}
             accessibilityRole="button"
             accessibilityLabel={t('login.submit')}
@@ -174,19 +147,7 @@ export default function LoginScreen() {
             )}
           </TouchableOpacity>
 
-          {/* Botón biométrico */}
-          {isAvailable && isEnrolled && isEnabled && (
-            <TouchableOpacity
-              style={styles.biometricButton}
-              onPress={handleBiometricLogin}
-              accessibilityRole="button"
-              accessibilityLabel={t('login.biometric')}
-            >
-              <Text style={styles.biometricText}>
-                {biometricType === 'facial' ? '👤' : '👆'} {t('login.biometric')}
-              </Text>
-            </TouchableOpacity>
-          )}
+          <EnvironmentSwitcher />
         </View>
       </View>
     </KeyboardAvoidingView>
@@ -231,13 +192,4 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: { opacity: 0.6 },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  biometricButton: {
-    borderWidth: 1,
-    borderColor: '#003087',
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: 'center',
-    minHeight: 48,
-  },
-  biometricText: { color: '#003087', fontSize: 16 },
 })

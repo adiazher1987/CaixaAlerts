@@ -1,11 +1,13 @@
 import type { NotificationType, NotificationData, NotificationFilters, PaginatedResult } from '@caixalertas/types'
 import { NotificationModel, type INotificationDocument } from './notification.model'
-import { UserModel } from '../users/user.model'
 import { GuardiaModel } from '../groups/guardia.model'
-import { sendPushNotification } from './firebase.service'
+import type { SessionService } from '../sessions/session.service'
+import { sendPush } from './firebase.service'
 import { logger } from '../../utils/logger'
 
 export class NotificationService {
+  constructor(private readonly sessions: SessionService) {}
+
   // Crea una notificación en BD y envía push
   async send(
     userId: string,
@@ -16,18 +18,13 @@ export class NotificationService {
   ): Promise<INotificationDocument> {
     const notification = await NotificationModel.create({ userId, type, title, body, data })
 
-    // Obtiene tokens FCM del usuario (campo excluido por defecto)
-    const user = await UserModel.findById(userId).select('+fcmTokens')
-    if (user?.fcmTokens && user.fcmTokens.length > 0) {
-      await sendPushNotification({
-        token: user.fcmTokens,
-        title,
-        body,
-        data: data ? this.serializeData(data) : undefined,
-        priority: 'high',
-        collapseKey: data?.incidentId,
-      })
-    }
+    const tokens = await this.sessions.getPushTokens(userId)
+    const invalid = await sendPush(tokens, {
+      title,
+      body,
+      ...(data ? { data: this.serializeData(data) } : {}),
+    })
+    if (invalid.length > 0) await this.sessions.removePushTokens(invalid)
 
     return notification
   }
@@ -97,20 +94,6 @@ export class NotificationService {
     await NotificationModel.updateMany(
       { userId, isRead: false },
       { $set: { isRead: true, readAt: new Date() } },
-    )
-  }
-
-  async registerFcmToken(userId: string, token: string): Promise<void> {
-    await UserModel.updateOne(
-      { _id: userId },
-      { $addToSet: { fcmTokens: token } },
-    )
-  }
-
-  async removeFcmToken(userId: string, token: string): Promise<void> {
-    await UserModel.updateOne(
-      { _id: userId },
-      { $pull: { fcmTokens: token } },
     )
   }
 

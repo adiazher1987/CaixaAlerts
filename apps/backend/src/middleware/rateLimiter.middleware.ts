@@ -1,30 +1,29 @@
-import rateLimit from 'express-rate-limit'
+import { rateLimit } from 'express-rate-limit'
 import { config } from '../config'
 
-// Limitador global
+const message = {
+  success: false,
+  error: 'TOO_MANY_REQUESTS',
+  message: 'Demasiadas peticiones. Inténtalo más tarde.',
+  statusCode: 429,
+}
+
+// Contadores en memoria: válidos con una instancia. Con varias hace falta un almacén compartido.
 export const globalRateLimiter = rateLimit({
   windowMs: config.rateLimit.windowMs,
-  max: config.rateLimit.maxRequests,
-  standardHeaders: true,
+  limit: config.rateLimit.maxRequests,
+  standardHeaders: 'draft-8',
   legacyHeaders: false,
-  message: {
-    success: false,
-    error: 'TOO_MANY_REQUESTS',
-    message: 'Too many requests. Please try again later.',
-    statusCode: 429,
-  },
+  message,
 })
 
-// Limitador estricto para login — en dev se puede subir con LOGIN_RATE_LIMIT_MAX
-export const loginRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: config.isDev ? 100 : 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    error: 'TOO_MANY_REQUESTS',
-    message: 'Too many login attempts. Please try again in 15 minutes.',
-    statusCode: 429,
-  },
-})
+/** Solo cuenta intentos fallidos: una oficina entera puede compartir la misma IP. */
+export const createAuthRateLimiter = (limit: number) =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit,
+    skipSuccessfulRequests: true,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message,
+  })

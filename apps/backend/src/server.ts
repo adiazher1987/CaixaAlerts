@@ -13,9 +13,7 @@ const bootstrap = async (): Promise<void> => {
 
   // Arranca el servidor
   const server = app.listen(config.server.port, () => {
-    logger.info(`CaixAlertas backend running on port ${config.server.port} [${config.env}]`)
-    logger.info(`API: http://localhost:${config.server.port}${config.server.apiPrefix}`)
-    logger.info(`Health: http://localhost:${config.server.port}/health`)
+    logger.info(`CaixAlertas ${config.env} escuchando en el puerto ${config.server.port}`)
   })
 
   // Graceful shutdown

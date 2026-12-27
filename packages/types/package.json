@@ -12,13 +12,12 @@
     }
   },
   "scripts": {
-    "build": "tsc --module CommonJS --moduleResolution node10",
-    "dev": "tsc --watch",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist",
-    "lint": "eslint src --ext .ts"
+    "lint": "eslint src"
   },
   "devDependencies": {
-    "typescript": "*"
+    "typescript": "~6.0.3"
   }
 }

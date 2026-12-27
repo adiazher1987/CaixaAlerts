@@ -1,59 +1,62 @@
-import { Router, type Request, type Response, type NextFunction } from 'express'
-import { AuthService } from './auth.service'
-import { authenticate } from '../../middleware/auth.middleware'
-import { loginRateLimiter } from '../../middleware/rateLimiter.middleware'
-import { sendSuccess, sendNoContent } from '../../utils/responses'
-import { AppError } from '../../middleware/errorHandler.middleware'
+import { Router, type Request, type Response } from 'express'
 import Joi from 'joi'
+import type { LoginDto, SessionTokens } from '@caixalertas/types'
+import { authenticate, currentUser } from '../../middleware/auth.middleware'
+import { AppError } from '../../middleware/errorHandler.middleware'
+import { createAuthRateLimiter } from '../../middleware/rateLimiter.middleware'
+import { sendNoContent, sendSuccess } from '../../utils/responses'
+import { parse } from '../../utils/validation'
+import { sessionService } from '../sessions/session.service'
+import {
+  clearRefreshCookie,
+  isWebClient,
+  readRefreshCookie,
+  setRefreshCookie,
+} from './auth.cookie'
+import { AuthService } from './auth.service'
 
 const router = Router()
-const service = new AuthService()
+const service = new AuthService(sessionService)
 
-const loginSchema = Joi.object({
-  email: Joi.string().email().required(),
-  password: Joi.string().min(1).required(),
-  fcmToken: Joi.string().optional(),
+const loginSchema = Joi.object<LoginDto>({
+  email: Joi.string().email().lowercase().max(254).required(),
+  password: Joi.string().min(1).max(200).required(),
+})
+const refreshSchema = Joi.object<{ refreshToken: string }>({
+  refreshToken: Joi.string().max(200).required(),
 })
 
-router.post('/login', loginRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { error, value } = loginSchema.validate(req.body)
-    if (error) throw new AppError(400, 'BAD_REQUEST', error.message)
-    const result = await service.login(value, value.fcmToken)
-    sendSuccess(res, result)
-  } catch (err) {
-    next(err)
+/** En web el refresh token sale en la cookie y nunca en el cuerpo de la respuesta. */
+const sendTokens = <T extends SessionTokens>(req: Request, res: Response, tokens: T): void => {
+  if (!isWebClient(req)) {
+    sendSuccess(res, tokens)
+    return
   }
+  const { refreshToken, ...body } = tokens
+  if (refreshToken) setRefreshCookie(res, refreshToken)
+  sendSuccess(res, body)
+}
+
+router.post('/login', createAuthRateLimiter(20), async (req, res) => {
+  sendTokens(req, res, await service.login(parse(loginSchema, req.body)))
 })
 
-router.post('/refresh', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { refreshToken } = req.body as { refreshToken?: string }
-    if (!refreshToken) throw new AppError(400, 'BAD_REQUEST', 'refreshToken is required')
-    const result = await service.refresh(refreshToken)
-    sendSuccess(res, result)
-  } catch (err) {
-    next(err)
-  }
+router.post('/refresh', createAuthRateLimiter(60), async (req, res) => {
+  const refreshToken = isWebClient(req)
+    ? readRefreshCookie(req)
+    : parse(refreshSchema, req.body).refreshToken
+  if (!refreshToken) throw new AppError(401, 'UNAUTHORIZED', 'No hay sesión iniciada')
+  sendTokens(req, res, await service.refresh(refreshToken))
 })
 
-router.post('/logout', authenticate, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const { fcmToken } = req.body as { fcmToken?: string }
-    await service.logout(req.user?.sub ?? '', fcmToken)
-    sendNoContent(res)
-  } catch (err) {
-    next(err)
-  }
+router.post('/logout', authenticate, async (req, res) => {
+  await service.logout(currentUser(req).sessionId)
+  clearRefreshCookie(res)
+  sendNoContent(res)
 })
 
-router.get('/me', authenticate, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const profile = await service.getProfile(req.user?.sub ?? '')
-    sendSuccess(res, profile)
-  } catch (err) {
-    next(err)
-  }
+router.get('/me', authenticate, async (req, res) => {
+  sendSuccess(res, await service.getProfile(currentUser(req).id))
 })
 
 export default router

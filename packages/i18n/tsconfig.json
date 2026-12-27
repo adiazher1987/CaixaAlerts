@@ -1,11 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "module": "ESNext",
     "noEmit": true
   },
   "include": [
-    "src",
-    "locales"
+    "src"
   ]
 }

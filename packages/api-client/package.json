@@ -8,13 +8,17 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src --ext .ts"
+    "lint": "eslint src",
+    "test": "jest"
   },
   "dependencies": {
     "@caixalertas/types": "*",
-    "axios": "^1.7.0"
+    "axios": "^1.23.0"
   },
   "devDependencies": {
-    "typescript": "*"
+    "@jest/globals": "^30.0.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.16",
+    "typescript": "~6.0.3"
   }
 }

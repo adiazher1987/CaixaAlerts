@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react'
+import type React from 'react';
+import { useEffect, useState } from 'react'
 import {
   View, Text, TextInput, TouchableOpacity,
   ScrollView, ActivityIndicator, StyleSheet, Switch,
@@ -24,7 +25,7 @@ const schema = z.object({
   phone: z.string().optional(),
   role: z.enum(['superadmin', 'responsable_cliente', 'responsable_grupo', 'responsable_guardia', 'miembro_guardia', 'readonly']),
   isActive: z.boolean(),
-  password: z.string().min(6, 'Mínimo 6 caracteres').optional().or(z.literal('')),
+  password: z.string().min(12, 'Mínimo 12 caracteres').optional().or(z.literal('')),
 })
 type FormData = z.infer<typeof schema>
 
@@ -52,7 +53,7 @@ export default function EditUserScreen() {
         password: '',
       })
     }
-  }, [user])
+  }, [user, reset])
 
   const onSubmit = async (data: FormData) => {
     if (!id) return
@@ -62,7 +63,7 @@ export default function EditUserScreen() {
       await updateUser.mutateAsync({ id, dto: password ? { ...rest, password } : rest })
       router.back()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Error al actualizar el usuario')
+      setErrorMsg((err as { message?: string }).message ?? 'Error al actualizar el usuario')
     }
   }
 
@@ -82,7 +83,7 @@ export default function EditUserScreen() {
         </TouchableOpacity>
         <Text style={styles.title}>Editar usuario</Text>
         <TouchableOpacity
-          onPress={handleSubmit(onSubmit)}
+          onPress={() => void handleSubmit(onSubmit)()}
           disabled={updateUser.isPending}
           accessibilityRole="button"
         >

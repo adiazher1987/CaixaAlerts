@@ -132,14 +132,13 @@ incidentSchema.index({ originGroupId: 1, status: 1 })
 incidentSchema.index({ slaDeadline: 1, slaBreached: 1 })
 
 // El SLA debe existir antes de la validación de Mongoose, ya que es obligatorio.
-incidentSchema.pre('validate', function (next) {
+incidentSchema.pre('validate', function () {
   if (this.isNew) {
     const slaMinutes = SEVERITY_SLA_MINUTES[this.severity]
     const deadline = new Date()
     deadline.setMinutes(deadline.getMinutes() + slaMinutes)
     this.slaDeadline = deadline
   }
-  next()
 })
 
 export const IncidentModel: Model<IIncidentDocument> = mongoose.model<IIncidentDocument>(

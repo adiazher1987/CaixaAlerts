@@ -42,9 +42,10 @@
   },
   "roles": {
     "superadmin": "Superadministrador",
-    "admin_grupo": "Administrador de grupo",
-    "responsable": "Responsable",
-    "guardia": "Guardia",
+    "responsable_cliente": "Responsable de cliente",
+    "responsable_grupo": "Responsable de grupo",
+    "responsable_guardia": "Responsable de guardia",
+    "miembro_guardia": "Miembro de guardia",
     "readonly": "Solo lectura"
   },
   "time": {
@@ -60,5 +61,10 @@
   "pagination": {
     "showing": "Mostrando {{from}}-{{to}} de {{total}}",
     "page": "Página {{current}} de {{total}}"
+  },
+  "deactivateUser": {
+    "title": "Desactivar usuario",
+    "message": "¿Desactivar a {{name}}? Perderá el acceso a la aplicación.",
+    "confirm": "Desactivar"
   }
 }

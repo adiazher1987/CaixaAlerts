@@ -3,10 +3,11 @@ import type { UserRole } from '@caixalertas/types'
 import { authenticate, authorize } from '../../middleware/auth.middleware'
 import { IncidentController } from './incident.controller'
 import { IncidentService } from './incident.service'
+import { sessionService } from '../sessions/session.service'
 import { NotificationService } from '../notifications/notification.service'
 
 const router = Router()
-const notificationService = new NotificationService()
+const notificationService = new NotificationService(sessionService)
 const service = new IncidentService(notificationService)
 const controller = new IncidentController(service)
 

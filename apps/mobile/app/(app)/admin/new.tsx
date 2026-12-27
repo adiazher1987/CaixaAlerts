@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import type React from 'react';
+import { useState } from 'react'
 import {
   View, Text, TextInput, TouchableOpacity,
   ScrollView, ActivityIndicator, StyleSheet,
@@ -21,8 +22,8 @@ const ROLES: { value: UserRole; label: string }[] = [
 
 const schema = z.object({
   name: z.string().min(2, 'Nombre obligatorio'),
-  email: z.string().email('Email no válido'),
-  password: z.string().min(8, 'Mínimo 8 caracteres'),
+  email: z.email('Email no válido'),
+  password: z.string().min(12, 'Mínimo 12 caracteres'),
   phone: z.string().optional(),
   role: z.enum(['superadmin', 'responsable_cliente', 'responsable_grupo', 'responsable_guardia', 'miembro_guardia', 'readonly']),
 })
@@ -43,7 +44,7 @@ export default function NewUserScreen() {
       await createUser.mutateAsync(data)
       router.back()
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Error al crear el usuario')
+      setErrorMsg((err as { message?: string }).message ?? 'Error al crear el usuario')
     }
   }
 
@@ -55,7 +56,7 @@ export default function NewUserScreen() {
         </TouchableOpacity>
         <Text style={styles.title}>Nuevo usuario</Text>
         <TouchableOpacity
-          onPress={handleSubmit(onSubmit)}
+          onPress={() => void handleSubmit(onSubmit)()}
           disabled={createUser.isPending}
           accessibilityRole="button"
         >
@@ -117,7 +118,7 @@ export default function NewUserScreen() {
                 value={value}
                 onChangeText={onChange}
                 onBlur={onBlur}
-                placeholder="Mínimo 8 caracteres"
+                placeholder="Mínimo 12 caracteres"
                 secureTextEntry
               />
             )}
